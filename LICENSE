@@ -1,0 +1,41 @@
+GTA VI Live Remote
+Copyright (c) 2026 the GTA VI Live Remote contributors
+
+This project is based on:
+
+  GTA VI Live Mods, Copyright (c) 2026 0x6162 (github.com/0xOthmanGTA)
+  https://github.com/0xOthmanGTA/GTA6-Live-Mods
+  (src/mods.c, src/mods.h, src/ps5rpc.c, src/ps5rpc.h, src/json.c, src/json.h and
+  defs/gta6_ppsa38500_0100.json come from Live Mods v1.1)
+
+  Basic Menu by XeMo
+  https://github.com/insertwhatever/basic-menu-src
+  https://github.com/OnlyMoisties/basic-menu-src
+  (the vehicle spawner's model-loading sequence, offsets and model list)
+
+and uses XeMo's GTA VI native DB (https://github.com/OnlyMoisties/gta6-native-db).
+Some cards use patches from ZiZc3's VI-Patch (https://github.com/ZiZc3/VI-Patch).
+
+It is released under the same terms as those projects:
+
+You are free to use, change, and build on this code. In return:
+
+1. Give credit. Any project that uses this code, in whole or in part, must
+   credit 0x6162 and XeMo and link this repository, the GTA VI Live Mods
+   repository and XeMo's repository in its README.
+2. Keep it public. Projects built on this code must stay open source in a
+   public repository. Do not make them private and do not release them
+   closed-source.
+3. Do not sell it. Do not sell this code, or anything built on it, and do not
+   lock it behind a paywall or a key.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE USE OF THE SOFTWARE. Use it at your own risk, in
+story mode only.
+
+font8x8 (inside the FPS counter code embedded in the Live Mods definitions) is
+public domain, by Daniel Hepper.
+GTA VI is a trademark of Take-Two Interactive / Rockstar Games. PlayStation and
+PS5 are trademarks of Sony Interactive Entertainment. This project is not
+affiliated with them.

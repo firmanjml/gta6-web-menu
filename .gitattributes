@@ -1,0 +1,3 @@
+defs/gta6_ppsa38500_0100.json -text
+*.sh text eol=lf
+*.png binary

@@ -1,0 +1,1316 @@
+{
+ "name": "Grand Theft Auto VI",
+ "id": "PPSA38500",
+ "version": "01.002.001",
+ "process": "eboot.bin",
+ "credits": [
+  "0x6162 (github.com/0xOthmanGTA)",
+  "ZiZc3 (github.com/ZiZc3/VI-Patch)"
+ ],
+ "base": "400000",
+ "verify": [
+  {
+   "offset": "44A32FA",
+   "bytes": "8B3D30A2F10989DE4531F683EE01410F42F6E8EF46AC04",
+   "note": "SetFlipRate call site in the per-frame frame-rate setter (0x48A32FA), not touched by any mod"
+  },
+  {
+   "offset": "56C23AC",
+   "bytes": "498B4218488B4F08480101",
+   "note": "Inventory sum callback, match branch (0x5AC23AC): mov rax,[r10+0x18]; mov rcx,[rdi+8]; add [rcx],rax. The cash/stash mods put a temporary execution breakpoint here."
+  }
+ ],
+ "mods": [
+  {
+   "id": "gta6_fps",
+   "name": "Frame rate",
+   "type": "list",
+   "ui": "buttons",
+   "category": "Visual",
+   "description": "Writes the game's own frame-rate settings: vblank divider 0xEBBBB08 and target frame time (µs) 0xE7BE220; the per-frame setter (0x48A31FD) applies them via sceVideoOutSetFlipRate. 120 also switches the video output to 120Hz: a 51-byte stub at 0x936BE80 loads 6 args and calls the VideoOut public setter 0x80053DDC0(handle [0xE7BD530], mode 0xF, 0,0,0) (args captured from a native 120Hz PS5 game). 30 and 60 first ask for the default output mode (mode 1 = back to 60Hz; mode 0xA is rejected with 0x8029001E). Mode 0xF = 119.88Hz. Frame-time floor 0xAFAB4A0 (float seconds, game default 1/30): 30 writes 1/30 back, 60/120 write 0.000333 so frames are not held to 33 ms (smoother; idea from ZiZc3's VI-Patch (github.com/ZiZc3/VI-Patch)). The on-screen FPS counter (gta6_fps_counter, now hidden) is a requirement: any button turns it on first; \"Hide counter\" turns it off.",
+   "name_ar": "معدّل الإطارات",
+   "description_ar": "30 = الأصلي، و60 = تفتح الحد (في العالم المفتوح تقريبًا 35–40، وفي القوائم 60)، والاثنين يرجّعون الشاشة لـ 60Hz. و120 تحوّل الشاشة لـ 120Hz وتفتح الحد (في القوائم والأماكن الخفيفة فوق 100). ولازم تضغط 120 كل مرة تفتح اللعبة. و60 و120 يشيلون حد أقل مدة للإطار (من فكرة VI-Patch)، فتصير الحركة أنعم. وأي زر يشغّل عدّاد الإطارات على الشاشة، و\"إخفاء العدّاد\" يطفّيه.",
+   "options": [
+    {
+     "name": "30 FPS (original)",
+     "name_ar": "30 (الأصلي)",
+     "memory": [
+      {
+       "offset": "8F6BE80",
+       "on": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "off": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "init": true
+      },
+      {
+       "offset": "E3BE220",
+       "on": "35820000",
+       "off": "35820000"
+      },
+      {
+       "offset": "ABAB4A0",
+       "on": "8988083D"
+      },
+      {
+       "offset": "E7BBB08",
+       "on": "02",
+       "off": "02"
+      }
+     ],
+     "steps": [
+      {
+       "native": "8F6BE80",
+       "nret": 1,
+       "ok0": true,
+       "args": [
+        "*u32:E3BD530",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "60 FPS",
+     "name_ar": "60",
+     "memory": [
+      {
+       "offset": "8F6BE80",
+       "on": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "off": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "init": true
+      },
+      {
+       "offset": "E3BE220",
+       "on": "1A410000",
+       "off": "35820000"
+      },
+      {
+       "offset": "ABAB4A0",
+       "on": "3EC3AE39"
+      },
+      {
+       "offset": "E7BBB08",
+       "on": "01",
+       "off": "02"
+      }
+     ],
+     "steps": [
+      {
+       "native": "8F6BE80",
+       "nret": 1,
+       "ok0": true,
+       "args": [
+        "*u32:E3BD530",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "120 FPS (120Hz)",
+     "name_ar": "120",
+     "memory": [
+      {
+       "offset": "8F6BE80",
+       "on": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "off": "534889FB488B03488B38488B7008488B5010488B48184C8B40204C8B482848B8C0DD530008000000FFD0488B4B084889015BC3",
+       "init": true
+      },
+      {
+       "offset": "E3BE220",
+       "on": "8D200000",
+       "off": "35820000"
+      },
+      {
+       "offset": "ABAB4A0",
+       "on": "3EC3AE39"
+      },
+      {
+       "offset": "E7BBB08",
+       "on": "01",
+       "off": "02"
+      }
+     ],
+     "steps": [
+      {
+       "native": "8F6BE80",
+       "nret": 1,
+       "ok0": true,
+       "args": [
+        "*u32:E3BD530",
+        "F",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hide counter",
+     "name_ar": "إخفاء العدّاد",
+     "memory": [
+      {
+       "offset": "E7C7F00",
+       "on": "4650534F00000000",
+       "off": "4650534F00000000"
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "30 أو 60 أو 120، ويطلع عدّاد الإطارات على الشاشة مع أي زر.",
+   "hint_en": "Frame-rate cap: 30 (original), 60, or 120 (switches the TV to 120Hz). Any button also shows the FPS counter.",
+   "requires": [
+    "gta6_fps_counter"
+   ]
+  },
+  {
+   "id": "gta6_fps_counter",
+   "name": "FPS counter",
+   "name_ar": "عدّاد الإطارات",
+   "type": "list",
+   "ui": "buttons",
+   "category": "Visual",
+   "description": "On-screen frame counter, drawn by the game itself with its rect native 0x6F7F960 as 7-segment digits (top left). (white squared digits + \"FPS\" with a black outline like the money HUD, right-aligned under the money HUD). Code (overlay/fps_overlay.c, 3456 bytes) goes into the zero tail of the game code at 0x9369400 (game code is execute-only: it never reads itself), state at 0xEBC7F00 (bss). FPS = flips per 0.5 s from sceVideoOutGetFlipStatus (VideoOut +0x11BE0). It runs inside the scePadReadState hook: GOT 0xA7EA780 -> 0x9369400 -> mailbox cave 0x936BE00. On: write code + state, make sure the cave exists (a harmless PLAYER_PED_ID call), then point the GOT at the counter. Off: mode 0 (the chain stays, the counter just returns).",
+   "description_ar": "يطلع عدد الإطارات تحت الفلوس على اليمين، بخط أبيض عريض قريب من خط اللعبة. اللعبة نفسها ترسمه، فما يرمش. ولازم تشغّله كل مرة تفتح اللعبة.",
+   "options": [
+    {
+     "name": "On",
+     "name_ar": "تشغيل",
+     "memory": [
+      {
+       "offset": "8F69400",
+       "on": "57565251415041514152E8F10B0000415A41594158595A5E5F48B800BE360900000000FFE066662E0F1F840000000000B8E70300004883EC6841B8CDCCCCCC39C648893C2489F70F46C648895C24384C8964244889C64C896C24504889F2490FAFD048C1EA2389D1490FAFC84189D08D149201D229D048C1E9238D0C8901C94129C883FF630F86B50200004869D61F85EB5148C1EA2588542430448844243188442432C74424330D0A0B0C8B0425307FBC0E8944241485C00F845B0200008D1CC500000000448D2C00895C2418446BE03C4401E8448D0C85000000008B3425287FBC0E448B14252C7FBC0EB8400000008B1C25347FBC0E85F60F44F04585D2440F44D085DBB840FF40FF0F45C38944241C4585C90F84E00100004585E40F84D70100006B4424143A48896C24404531C04C897424584C897C24608944240C8B442418897424204401E844894C2424894424080F1F0066662E0F1F8400000000004589D64589D34489D34489D541C1EE0641C1E3098B4C242031FFC1EB074489F04181E300100000C1ED05C1E00E486BDB1E25004000004109C34489D0C1E00483E0704109C34489C04429E889442410E9010100000F1F4000443B4424080F83040100003B7C240C0F83FA00000089F831D2448B7C24144429E8F7742418440FB64C04308B44241089D631D241F7F731D2460FB68CC8807FBC0E89F041F7F7410FA3C141B9000000FF440F424C241C66908D148D000000004189CF89C841C1E70583E20CC1E80689CE4181E7800000004409DA4431D64409FA4189CF41C1E7094181E7002000004409FA4189C731E841C1E70FC1E00A450FB7FF25000400004409FA4189F7C1E60541C1E70581E6000200004181E7000100004109D789CAC1EA054409FE4431F209F0C1E20B81E20008000009D089CAC1EA074801DA48C1E2104809D048030424440FC30883C70183C1014439E774234439C74489C00F46C74439E80F83F1FEFFFF41B9000000FFE93EFFFFFF660F1F4400004183C0014183C201443B4424240F8575FEFFFF488B6C24404C8B7424584C8B7C24600FAEF8830425387FBC0E01488B5C24384C8B6424484C8B6C24504883C468C3C74424182000000041B93000000041BCF000000041BD08000000C744241404000000E99CFDFFFFBA0D00000083FF09440F46C2E945FDFFFF0F1F400066662E0F1F840000000000B8FFFFFFFF4881EC880000004189FA89F7488944243089D631C089CA4585D27431450FBDDA4183F31F418D43F783F8160F8772010000418D4BF841D3E24181E2FFFF7F00B8930000004429D8C1E0174409D0488944243831C085FF742E440FBDD74183F21F418D42F783F8160F871E010000418D4AF8D3E781E7FFFF7F00B8930000004429D0C1E01709F8488944244031C085F674290FBDFE83F71F8D47F783F8160F87D00000008D4FF8D3E681E6FFFF7F00B89300000029F8C1E01709F0488944244831C085D274290FBDF283F61F8D46F783F8160F87840000008D4EF8D3E281E2FFFF7F00B89300000029F0C1E01709D048894424504489C0488D7C241848894424604489C848894424688B84249000000048C74424580000000048894424708B84249800000048C74424280A0000004889442478488D4424304889442418488D4424084889442420B860F9F706FFD04881C488000000C3660F1F440000B90800000029F1D3EA81E2FFFF7F00E973FFFFFF0F1F4000B90800000029F9D3EE81E6FFFF7F00E927FFFFFF0F1F4000B9080000004429D1D3EF81E7FFFF7F00E9D9FEFFFF0F1F00B9080000004429D941D3EA4181E2FFFF7F00E985FEFFFF90B83F00000085FF7474B88000000083FF01746AB85B00000083FF027460B84F00000083FF037456B86600000083FF04744CB86D00000083FF057442B87D00000083FF067438B80700000083FF07742EB87F00000083FF087424B86F00000083FF09741AB87100000083FF0A741083FF0BB873000000BA6D0000000F45C2C3669041574189CF415641554154554489CD534883EC388B842488000000448B642470897C242089742414448BAC24980000008944241C8B84249000000089542424448BB424A00000008944241089C8D1E8448944242C894424288B4424788D1C008B84248000000001C08944241841F6C401755E41F6C4080F859000000041F6C4400F85CB00000041F6C4200F850101000041F6C4100F854501000041F6C4020F858E01000041F6C4040F85D60100004181E4800000000F85230200004883C4385B5D415C415D415E415FC3660F1F440000428D0C088B7C242089D0448974240844892C244489CED1E8448B4C2410448B44241CD1EE01C7037424148D1413E8BEFCFFFF41F6C4080F8470FFFFFF8B4424188B74241489EF4489742408D1EF448B4C2410448B44241C44892C248D0C288B44242429FE8B7C24204401FE8D1403D1E801C7E879FCFFFF41F6C4400F8435FFFFFF8B4424188B7C24204489742408448B4C2410448B44241C44892C248D0C288B4424248B742428037424148D1403D1E801C7E839FCFFFF41F6C4200F84FFFEFFFF89EE4489FF8B44242C4489742408C1EF02C1EE020374241444892C2401FE8B7C242089E98D1403448B4C2410D1E8448B44241CD1E901C7034C2418034C2428E8EBFBFFFF41F6C4100F84BBFEFFFF8B74241489EF8B44242C4489742408C1EF0244892C2489E9448B4C241029FE4489FF8D1403448B44241CC1EF024401FED1E829FE8B7C2420D1E9034C2418034C242801C7E898FBFFFF41F6C4020F8472FEFFFF89EE4489FF8B44242C4489742408C1EF02C1EE020374241444892C2401FE8B7C242089E98D1403448B4C2410D1E8448B44241CD1E929C7034C2418037C2424034C2428E846FBFFFF41F6C4040F842AFEFFFF8B74241489EF8B44242C4489742408C1EF0244892C24448B4C241089E929FE4489FF8D1403448B44241CC1EF024401FED1E829FE8B7C2420D1E9034C2418034C242829C7037C2424E8EFFAFFFF4181E4800000000F84DDFDFFFF8B4424248B5424204489742408448B64242C8B4C241844892C24D1E8448B4C2410448B44241C01D08B742428428D14234401F90374241489C789442420E8A0FAFFFF4489E08B7C242041C1EC02D1E88B4C24188B74241444897424084101C444892C24448B4C24108D14184429E7448B64241C01E9D1ED8D743502894C24184589E0E85BFAFFFF8B7424148B5424244589E0448B4C24108B4C2418448974247844896C247029EE8B7C24204883C43801DA4401FE5B5D415C415D415E415FE91FFAFFFF0F1F400066662E0F1F8400000000004157415641554589CD415455534883EC688B9C24B00000008BAC24B8000000448BA424C000000085C90F84A50000008D82CC000000897C2450448D34374D89C78944244489C8498D048089742454488944244889542458894C245C0F1F440000418B3F41B90C00000041B808000000B9300000004983C704E853FBFFFF8B9424A8000000896C24284489F78BB424A000000044896424304183C61A89542418BA16000000897424108B742444895C242044896C2408890424E893FBFFFF4C3B7C2448759C8B7C24508B7424548B5424588B4C245C6BC91A8D82DE0000004589EF4589E589442444448D7437044189EC89DDBB0A0000004101CE89DF41B90800000041B80600000083C301E8C1FAFFFF896C24208B7424444489F78B8C24A800000044896C2430BA0E0000004183C6114489642428894C24188B8C24A000000044897C2408894C2410B91E000000890424E8FBFAFFFF83FB0D759F4883C4685B5D415C415D415E415FC30F1F800000000055B9E7030000534883EC5839CF0F46CF83FF63771B83FF090F860A010000B801000000BD46070000BB02000000EB0D9031C0BD2C070000BB0300000089CABFCDCCCCCC4869F21F85EB51480FAFD748C1EE2548C1EA238974243889D6480FAFF789D78D149201D229D1488D54244448C1EE23894C24408D34B601F629F78D3403897C243C89C183C0014883C2048B4C8C38894AFC39C675ECC7442420E600000089D989EF31D2C7442418180000004C8D44244441B90200000031F6C744241016000000C744240816000000C7042403000000E8B9FDFFFFC7442420FF00000089D94C8D442444C7442418F500000089EF4531C931D2C7442410F500000031F6C7442408F5000000C7042400000000E87DFDFFFF830425387FBC0E014883C4585B5DC3660F1F440000B802000000BD60070000BB01000000E900FFFFFF0F1F4000813C25007FBC0E4650534F750B8B0425047FBC0E85C07508C30F1F80000000008304253C7FBC0E01B801000000870425087FBC0E85C075E08B3C2530D57B0E85FF0F84E90000004881EC0801000048B8E0DB5300080000004889E6FFD085C00F88AE0000008B442438890425407FBC0E8B442434890425447FBC0E488B0C24483B0C25107FBC0E746D488B0425207FBC0E830425487FBC0E0148890C25107FBC0E488B7424084885C0743B4839C672364889F74829C74881FF1FA1070076374889C8482B0425187FBC0E4889FA4869C040420F0048D1EA4801D031D248F7F78904250C7FBC0E48893425207FBC0E48890C25187FBC0E8B0425047FBC0E83F802743A83F803750C8B3C250C7FBC0EE8ADFDFFFFC70425087FBC0E000000004881C408010000C3662E0F1F840000000000C70425087FBC0E00000000C38B34250C7FBC0E48BF0000C25510000000E8DEF2FFFF8B34250C7FBC0E48BF0000C05710000000E8C8F2FFFF8B0425047FBC0EEB91909090909090909090909090909090",
+       "off": "57565251415041514152E8F10B0000415A41594158595A5E5F48B800BE360900000000FFE066662E0F1F840000000000B8E70300004883EC6841B8CDCCCCCC39C648893C2489F70F46C648895C24384C8964244889C64C896C24504889F2490FAFD048C1EA2389D1490FAFC84189D08D149201D229D048C1E9238D0C8901C94129C883FF630F86B50200004869D61F85EB5148C1EA2588542430448844243188442432C74424330D0A0B0C8B0425307FBC0E8944241485C00F845B0200008D1CC500000000448D2C00895C2418446BE03C4401E8448D0C85000000008B3425287FBC0E448B14252C7FBC0EB8400000008B1C25347FBC0E85F60F44F04585D2440F44D085DBB840FF40FF0F45C38944241C4585C90F84E00100004585E40F84D70100006B4424143A48896C24404531C04C897424584C897C24608944240C8B442418897424204401E844894C2424894424080F1F0066662E0F1F8400000000004589D64589D34489D34489D541C1EE0641C1E3098B4C242031FFC1EB074489F04181E300100000C1ED05C1E00E486BDB1E25004000004109C34489D0C1E00483E0704109C34489C04429E889442410E9010100000F1F4000443B4424080F83040100003B7C240C0F83FA00000089F831D2448B7C24144429E8F7742418440FB64C04308B44241089D631D241F7F731D2460FB68CC8807FBC0E89F041F7F7410FA3C141B9000000FF440F424C241C66908D148D000000004189CF89C841C1E70583E20CC1E80689CE4181E7800000004409DA4431D64409FA4189CF41C1E7094181E7002000004409FA4189C731E841C1E70FC1E00A450FB7FF25000400004409FA4189F7C1E60541C1E70581E6000200004181E7000100004109D789CAC1EA054409FE4431F209F0C1E20B81E20008000009D089CAC1EA074801DA48C1E2104809D048030424440FC30883C70183C1014439E774234439C74489C00F46C74439E80F83F1FEFFFF41B9000000FFE93EFFFFFF660F1F4400004183C0014183C201443B4424240F8575FEFFFF488B6C24404C8B7424584C8B7C24600FAEF8830425387FBC0E01488B5C24384C8B6424484C8B6C24504883C468C3C74424182000000041B93000000041BCF000000041BD08000000C744241404000000E99CFDFFFFBA0D00000083FF09440F46C2E945FDFFFF0F1F400066662E0F1F840000000000B8FFFFFFFF4881EC880000004189FA89F7488944243089D631C089CA4585D27431450FBDDA4183F31F418D43F783F8160F8772010000418D4BF841D3E24181E2FFFF7F00B8930000004429D8C1E0174409D0488944243831C085FF742E440FBDD74183F21F418D42F783F8160F871E010000418D4AF8D3E781E7FFFF7F00B8930000004429D0C1E01709F8488944244031C085F674290FBDFE83F71F8D47F783F8160F87D00000008D4FF8D3E681E6FFFF7F00B89300000029F8C1E01709F0488944244831C085D274290FBDF283F61F8D46F783F8160F87840000008D4EF8D3E281E2FFFF7F00B89300000029F0C1E01709D048894424504489C0488D7C241848894424604489C848894424688B84249000000048C74424580000000048894424708B84249800000048C74424280A0000004889442478488D4424304889442418488D4424084889442420B860F9F706FFD04881C488000000C3660F1F440000B90800000029F1D3EA81E2FFFF7F00E973FFFFFF0F1F4000B90800000029F9D3EE81E6FFFF7F00E927FFFFFF0F1F4000B9080000004429D1D3EF81E7FFFF7F00E9D9FEFFFF0F1F00B9080000004429D941D3EA4181E2FFFF7F00E985FEFFFF90B83F00000085FF7474B88000000083FF01746AB85B00000083FF027460B84F00000083FF037456B86600000083FF04744CB86D00000083FF057442B87D00000083FF067438B80700000083FF07742EB87F00000083FF087424B86F00000083FF09741AB87100000083FF0A741083FF0BB873000000BA6D0000000F45C2C3669041574189CF415641554154554489CD534883EC388B842488000000448B642470897C242089742414448BAC24980000008944241C8B84249000000089542424448BB424A00000008944241089C8D1E8448944242C894424288B4424788D1C008B84248000000001C08944241841F6C401755E41F6C4080F859000000041F6C4400F85CB00000041F6C4200F850101000041F6C4100F854501000041F6C4020F858E01000041F6C4040F85D60100004181E4800000000F85230200004883C4385B5D415C415D415E415FC3660F1F440000428D0C088B7C242089D0448974240844892C244489CED1E8448B4C2410448B44241CD1EE01C7037424148D1413E8BEFCFFFF41F6C4080F8470FFFFFF8B4424188B74241489EF4489742408D1EF448B4C2410448B44241C44892C248D0C288B44242429FE8B7C24204401FE8D1403D1E801C7E879FCFFFF41F6C4400F8435FFFFFF8B4424188B7C24204489742408448B4C2410448B44241C44892C248D0C288B4424248B742428037424148D1403D1E801C7E839FCFFFF41F6C4200F84FFFEFFFF89EE4489FF8B44242C4489742408C1EF02C1EE020374241444892C2401FE8B7C242089E98D1403448B4C2410D1E8448B44241CD1E901C7034C2418034C2428E8EBFBFFFF41F6C4100F84BBFEFFFF8B74241489EF8B44242C4489742408C1EF0244892C2489E9448B4C241029FE4489FF8D1403448B44241CC1EF024401FED1E829FE8B7C2420D1E9034C2418034C242801C7E898FBFFFF41F6C4020F8472FEFFFF89EE4489FF8B44242C4489742408C1EF02C1EE020374241444892C2401FE8B7C242089E98D1403448B4C2410D1E8448B44241CD1E929C7034C2418037C2424034C2428E846FBFFFF41F6C4040F842AFEFFFF8B74241489EF8B44242C4489742408C1EF0244892C24448B4C241089E929FE4489FF8D1403448B44241CC1EF024401FED1E829FE8B7C2420D1E9034C2418034C242829C7037C2424E8EFFAFFFF4181E4800000000F84DDFDFFFF8B4424248B5424204489742408448B64242C8B4C241844892C24D1E8448B4C2410448B44241C01D08B742428428D14234401F90374241489C789442420E8A0FAFFFF4489E08B7C242041C1EC02D1E88B4C24188B74241444897424084101C444892C24448B4C24108D14184429E7448B64241C01E9D1ED8D743502894C24184589E0E85BFAFFFF8B7424148B5424244589E0448B4C24108B4C2418448974247844896C247029EE8B7C24204883C43801DA4401FE5B5D415C415D415E415FE91FFAFFFF0F1F400066662E0F1F8400000000004157415641554589CD415455534883EC688B9C24B00000008BAC24B8000000448BA424C000000085C90F84A50000008D82CC000000897C2450448D34374D89C78944244489C8498D048089742454488944244889542458894C245C0F1F440000418B3F41B90C00000041B808000000B9300000004983C704E853FBFFFF8B9424A8000000896C24284489F78BB424A000000044896424304183C61A89542418BA16000000897424108B742444895C242044896C2408890424E893FBFFFF4C3B7C2448759C8B7C24508B7424548B5424588B4C245C6BC91A8D82DE0000004589EF4589E589442444448D7437044189EC89DDBB0A0000004101CE89DF41B90800000041B80600000083C301E8C1FAFFFF896C24208B7424444489F78B8C24A800000044896C2430BA0E0000004183C6114489642428894C24188B8C24A000000044897C2408894C2410B91E000000890424E8FBFAFFFF83FB0D759F4883C4685B5D415C415D415E415FC30F1F800000000055B9E7030000534883EC5839CF0F46CF83FF63771B83FF090F860A010000B801000000BD46070000BB02000000EB0D9031C0BD2C070000BB0300000089CABFCDCCCCCC4869F21F85EB51480FAFD748C1EE2548C1EA238974243889D6480FAFF789D78D149201D229D1488D54244448C1EE23894C24408D34B601F629F78D3403897C243C89C183C0014883C2048B4C8C38894AFC39C675ECC7442420E600000089D989EF31D2C7442418180000004C8D44244441B90200000031F6C744241016000000C744240816000000C7042403000000E8B9FDFFFFC7442420FF00000089D94C8D442444C7442418F500000089EF4531C931D2C7442410F500000031F6C7442408F5000000C7042400000000E87DFDFFFF830425387FBC0E014883C4585B5DC3660F1F440000B802000000BD60070000BB01000000E900FFFFFF0F1F4000813C25007FBC0E4650534F750B8B0425047FBC0E85C07508C30F1F80000000008304253C7FBC0E01B801000000870425087FBC0E85C075E08B3C2530D57B0E85FF0F84E90000004881EC0801000048B8E0DB5300080000004889E6FFD085C00F88AE0000008B442438890425407FBC0E8B442434890425447FBC0E488B0C24483B0C25107FBC0E746D488B0425207FBC0E830425487FBC0E0148890C25107FBC0E488B7424084885C0743B4839C672364889F74829C74881FF1FA1070076374889C8482B0425187FBC0E4889FA4869C040420F0048D1EA4801D031D248F7F78904250C7FBC0E48893425207FBC0E48890C25187FBC0E8B0425047FBC0E83F802743A83F803750C8B3C250C7FBC0EE8ADFDFFFFC70425087FBC0E000000004881C408010000C3662E0F1F840000000000C70425087FBC0E00000000C38B34250C7FBC0E48BF0000C25510000000E8DEF2FFFF8B34250C7FBC0E48BF0000C05710000000E8C8F2FFFF8B0425047FBC0EEB91909090909090909090909090909090",
+       "init": true
+      },
+      {
+       "offset": "E7C7F00",
+       "on": "4650534F03000000",
+       "off": "4650534F00000000"
+      }
+     ],
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2
+      }
+     ],
+     "after": [
+      {
+       "offset": "A3EA780",
+       "on": "0094360900000000",
+       "off": "00BE360900000000"
+      }
+     ]
+    },
+    {
+     "name": "Off",
+     "name_ar": "إيقاف",
+     "memory": [
+      {
+       "offset": "E7C7F00",
+       "on": "4650534F00000000",
+       "off": "4650534F00000000"
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يطلع عدد الإطارات على الشاشة. شغّله كل مرة تفتح اللعبة.",
+   "hint_en": "Shows an FPS counter on screen. Turn it on each time you start the game.",
+   "hidden": true
+  },
+  {
+   "id": "gta6_cash",
+   "name": "Cash (wallet)",
+   "name_ar": "الكاش",
+   "item": "96F2DE61",
+   "default": 20000,
+   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load.",
+   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "type": "invitem",
+   "category": "Money",
+   "hook": "56C23AC",
+   "item_table": "DCEDB10",
+   "item_category": "7C407083",
+   "min": 0,
+   "max": 20000,
+   "step": 1,
+   "onionhen": [],
+   "hint_ar": "يحط الكاش اللي تكتبه (الحد 20,000).",
+   "hint_en": "Sets your cash to the amount you type (max 20,000)."
+  },
+  {
+   "id": "gta6_stash",
+   "name": "Home stash",
+   "name_ar": "المخزن",
+   "item": "A1768710",
+   "default": 20000,
+   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write.",
+   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "type": "invitem",
+   "category": "Money",
+   "hook": "56C23AC",
+   "item_table": "DCEDB10",
+   "item_category": "7C407083",
+   "min": 0,
+   "max": 20000,
+   "step": 1,
+   "onionhen": [],
+   "sibling_of": "gta6_cash",
+   "hint_ar": "يحط فلوس المخزن اللي في البيت (الحد 20,000).",
+   "hint_en": "Sets the money in your home stash (max 20,000)."
+  },
+  {
+   "id": "gta6_clock_speed",
+   "name": "Clock speed",
+   "name_ar": "سرعة الوقت",
+   "type": "list",
+   "ui": "buttons",
+   "category": "World",
+   "description": "Milliseconds per game minute at 0xB3B2690 (written by SET_MILLISECONDS_PER_GAME_MINUTE 0x6F16370). Default 5000 = one game hour per 5 real minutes. Data write only.",
+   "description_ar": "يغيّر سرعة مرور الوقت في اللعبة. الأصلي: ساعة اللعبة = 5 دقايق حقيقية.",
+   "options": [
+    {
+     "name": "1 game min = 1 real min",
+     "name_ar": "بطيء جدًا (الدقيقة = دقيقة حقيقية)",
+     "memory": [
+      {
+       "offset": "AFB2690",
+       "on": "60EA0000",
+       "off": "88130000"
+      }
+     ],
+     "name_en": "Very slow (1 min = 1 real min)"
+    },
+    {
+     "name": "Slow (x0.5)",
+     "name_ar": "بطيء (نص السرعة)",
+     "memory": [
+      {
+       "offset": "AFB2690",
+       "on": "10270000",
+       "off": "88130000"
+      }
+     ]
+    },
+    {
+     "name": "Normal (default)",
+     "name_ar": "عادي (الأصلي)",
+     "memory": [
+      {
+       "offset": "AFB2690",
+       "on": "88130000",
+       "off": "88130000"
+      }
+     ]
+    },
+    {
+     "name": "Fast (x2)",
+     "name_ar": "سريع (ضعف)",
+     "memory": [
+      {
+       "offset": "AFB2690",
+       "on": "C4090000",
+       "off": "88130000"
+      }
+     ]
+    },
+    {
+     "name": "Very fast (x10)",
+     "name_ar": "سريع جدًا (×10)",
+     "memory": [
+      {
+       "offset": "AFB2690",
+       "on": "F4010000",
+       "off": "88130000"
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "سرعة مرور الوقت في اللعبة.",
+   "hint_en": "How fast in-game time passes."
+  },
+  {
+   "id": "gta6_clock_pause",
+   "name": "Freeze time",
+   "name_ar": "تثبيت الوقت",
+   "type": "checkbox",
+   "category": "World",
+   "description": "Clock pause flag byte at 0xC754BA0 (PAUSE_CLOCK 0x6F14210 sets it; the clock updater 0x286FD72 checks it). Data write only.",
+   "description_ar": "يوقف الساعة على الوقت الحالي، وتقدر ترجّعها تمشي.",
+   "memory": [
+    {
+     "offset": "C354BA0",
+     "on": "01",
+     "off": "00"
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يوقف الساعة على الوقت الحالي.",
+   "hint_en": "Freezes the clock at the current time."
+  },
+  {
+   "id": "gta6_time_set",
+   "read": "clock",
+   "name": "Set time",
+   "name_ar": "ضبط الوقت",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "World",
+   "description": "SET_CLOCK_TIME (0x6F14F50) called from a game thread through the native hook.",
+   "description_ar": "يحط الساعة على الوقت اللي تختاره.",
+   "input": {
+    "option": "Set",
+    "kind": "time",
+    "min": 0,
+    "max": 1439,
+    "default": 720,
+    "step": 1
+   },
+   "options": [
+    {
+     "name": "Set",
+     "name_ar": "تطبيق",
+     "hidden": true,
+     "steps": [
+      {
+       "native": "6B14F50",
+       "args": [
+        "$h",
+        "$m",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Morning 08:00",
+     "name_ar": "صباح 08:00",
+     "steps": [
+      {
+       "native": "6B14F50",
+       "args": [
+        "8",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Noon 12:00",
+     "name_ar": "ظهر 12:00",
+     "steps": [
+      {
+       "native": "6B14F50",
+       "args": [
+        "C",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Evening 19:00",
+     "name_ar": "مغرب 19:00",
+     "steps": [
+      {
+       "native": "6B14F50",
+       "args": [
+        "13",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Midnight 00:00",
+     "name_ar": "نص الليل 00:00",
+     "steps": [
+      {
+       "native": "6B14F50",
+       "args": [
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يحط الساعة على الوقت اللي تختاره (اكتبه مثل 08:30).",
+   "hint_en": "Sets the clock to the time you choose (type it like 08:30)."
+  },
+  {
+   "id": "gta6_heal",
+   "name": "Health",
+   "name_ar": "الصحة",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Player",
+   "description": "PLAYER_PED_ID → GET_ENTITY_MAX_HEALTH → SET_ENTITY_HEALTH(max).",
+   "description_ar": "يرجّع صحة اللاعب كاملة.",
+   "options": [
+    {
+     "name": "Full health",
+     "name_ar": "صحة كاملة",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6B62670",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 1,
+       "save": "mx"
+      },
+      {
+       "native": "6B5E690",
+       "args": [
+        "$ped",
+        "$mx.0",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يرجّع الصحة كاملة.",
+   "hint_en": "Restores full health."
+  },
+  {
+   "id": "gta6_invincible",
+   "read": "stamina",
+   "name": "Invincible + stamina",
+   "name_ar": "الخلود والتحمّل",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Player",
+   "description": "On: SET_ENTITY_INVINCIBLE on the player ped (SET_PLAYER_INVINCIBLE dropped: with it the police aimed but did not shoot; it also did not stop damage), then stamina: one anti-cheat encoded modifier record of the stamina component gets base/cap 5000 (the game recomputes max ~5000 itself), then SET_PED_STAMINA_FULL_FRACTION(1.0). Off: invincibility off and the record restored. A reload rebuilds the records, so press On again after loading.",
+   "description_ar": "ما تموت، والتحمّل ما يخلص (حده الأقصى يصير حوالي 5000 بدل 40–60). بعد تحميل الحفظ اضغط تشغيل مرة ثانية.",
+   "options": [
+    {
+     "name": "On",
+     "name_ar": "تشغيل",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6B63A70",
+       "args": [
+        "$ped",
+        "1"
+       ]
+      },
+      {
+       "special": "stamina_max",
+       "value": 5000
+      },
+      {
+       "native": "6C41890",
+       "args": [
+        "$ped",
+        "f:1.0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Off",
+     "name_ar": "إيقاف",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6B63A70",
+       "args": [
+        "$ped",
+        "0"
+       ]
+      },
+      {
+       "special": "stamina_restore"
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "ما تموت، والتحمّل ما يخلص. شغّله مرة ثانية بعد تحميل الحفظ.",
+   "hint_en": "You can't die and stamina never runs out. Turn it on again after loading a save."
+  },
+  {
+   "id": "gta6_noshoot",
+   "name": "Enemies hold fire",
+   "name_ar": "ما يطلقون عليك",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Player",
+   "description": "SET_PLAYER_INVINCIBLE(ped, bool): the game's AI then aims at the player but does not shoot (helicopters still do). It does not stop damage by itself; use Invincible for that. Found 2026-11-27.",
+   "description_ar": "الشرطة والأعداء يصوّبون عليك بس ما يطلقون (الطيارات للحين تطلق). مستقل عن الخلود.",
+   "options": [
+    {
+     "name": "On",
+     "name_ar": "تشغيل",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BBA9D0",
+       "args": [
+        "$ped",
+        "1"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Off",
+     "name_ar": "إيقاف",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BBA9D0",
+       "args": [
+        "$ped",
+        "0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "الأعداء يصوّبون عليك بس ما يطلقون (الطيارات تطلق).",
+   "hint_en": "Enemies aim at you but don't shoot (helicopters still do)."
+  },
+  {
+   "id": "gta6_stamina",
+   "name": "Stamina",
+   "name_ar": "التحمّل",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Player",
+   "description": "SET_PED_STAMINA_FULL_FRACTION(ped, float 0..1) 0x7041890 (XeMo DB: confirmed; code read: stamina = fraction x max via 0x325D930, one shot).",
+   "description_ar": "يعبّي التحمّل للآخر (مرة وحدة، وبعدها ينقص عادي).",
+   "options": [
+    {
+     "name": "Fill",
+     "name_ar": "عبّه",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6C41890",
+       "args": [
+        "$ped",
+        "f:1.0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يعبّي التحمّل مرة وحدة.",
+   "hint_en": "Refills stamina once."
+  },
+  {
+   "id": "gta6_wanted",
+   "name": "Wanted level",
+   "name_ar": "المطلوبية",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Player",
+   "description": "SET_PLAYER_WANTED_LEVEL(ped, level) (0x6FB9F60 → XeMo SetPlayerWanted 0x57ACD60).",
+   "description_ar": "يحط عدد النجوم (0 = تمسح المطلوبية).",
+   "options": [
+    {
+     "name": "0",
+     "name_ar": "بدون",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "0"
+       ]
+      }
+     ],
+     "name_en": "None"
+    },
+    {
+     "name": "1",
+     "name_ar": "★",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "1"
+       ]
+      }
+     ],
+     "name_en": "★"
+    },
+    {
+     "name": "2",
+     "name_ar": "★★",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "2"
+       ]
+      }
+     ],
+     "name_en": "★★"
+    },
+    {
+     "name": "3",
+     "name_ar": "★★★",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "3"
+       ]
+      }
+     ],
+     "name_en": "★★★"
+    },
+    {
+     "name": "4",
+     "name_ar": "★★★★",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "4"
+       ]
+      }
+     ],
+     "name_en": "★★★★"
+    },
+    {
+     "name": "5",
+     "name_ar": "★★★★★",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "5"
+       ]
+      }
+     ],
+     "name_en": "★★★★★"
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يحط عدد النجوم (بدون = يمسح المطلوبية).",
+   "hint_en": "Sets your wanted stars (None clears it)."
+  },
+  {
+   "id": "gta6_fixveh",
+   "name": "Fix vehicle",
+   "name_ar": "إصلاح السيارة",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Vehicle",
+   "description": "GET_VEHICLE_PED_IS_IN(ped) → SET_VEHICLE_FIXED (0x7195430 → XeMo VehicleFix 0x84FEF80). Does nothing on foot.",
+   "description_ar": "يصلّح السيارة اللي أنت راكبها.",
+   "options": [
+    {
+     "name": "Fix",
+     "name_ar": "صلّحها",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6AEEB50",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 2,
+       "save": "veh",
+       "needs": true
+      },
+      {
+       "native": "6D95430",
+       "args": [
+        "$veh"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يصلّح السيارة اللي أنت راكبها.",
+   "hint_en": "Repairs the vehicle you are in."
+  },
+  {
+   "id": "gta6_veh_invincible",
+   "name": "Vehicle invincible",
+   "name_ar": "خلود السيارة",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Vehicle",
+   "description": "GET_VEHICLE_PED_IS_IN(ped, 0) 0x6EEEB50 -> SET_ENTITY_INVINCIBLE(vehicle, bool) 0x6F63A70 (XeMo DB: confirmed; code read: entity 2 slots + bool). Does nothing on foot.",
+   "description_ar": "السيارة اللي أنت فيها ما تتكسّر. لازم تكون داخلها.",
+   "options": [
+    {
+     "name": "On",
+     "name_ar": "تشغيل",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6AEEB50",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 2,
+       "save": "veh",
+       "needs": true
+      },
+      {
+       "native": "6B63A70",
+       "args": [
+        "$veh",
+        "1"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Off",
+     "name_ar": "إيقاف",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6AEEB50",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 2,
+       "save": "veh",
+       "needs": true
+      },
+      {
+       "native": "6B63A70",
+       "args": [
+        "$veh",
+        "0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "السيارة اللي أنت فيها ما تتكسّر.",
+   "hint_en": "The vehicle you are in can't be damaged."
+  },
+  {
+   "id": "gta6_veh_engine",
+   "name": "Engine",
+   "name_ar": "المحرّك",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "Vehicle",
+   "description": "GET_VEHICLE_PED_IS_IN -> SET_VEHICLE_ENGINE_ON(vehicle, on, instantly, 0) 0x719ABF0 (XeMo DB: confirmed; code read: vehicle 2 slots + 3 ints). Does nothing on foot.",
+   "description_ar": "يشغّل أو يطفّي محرّك السيارة اللي أنت فيها.",
+   "options": [
+    {
+     "name": "On",
+     "name_ar": "تشغيل",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6AEEB50",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 2,
+       "save": "veh",
+       "needs": true
+      },
+      {
+       "native": "6D9ABF0",
+       "args": [
+        "$veh",
+        "1",
+        "1",
+        "0"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Off",
+     "name_ar": "إطفاء",
+     "steps": [
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6AEEB50",
+       "args": [
+        "$ped",
+        "0"
+       ],
+       "nret": 2,
+       "save": "veh",
+       "needs": true
+      },
+      {
+       "native": "6D9ABF0",
+       "args": [
+        "$veh",
+        "0",
+        "1",
+        "0"
+       ]
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يشغّل أو يطفّي محرّك سيارتك.",
+   "hint_en": "Turns your vehicle's engine on or off."
+  },
+  {
+   "id": "gta6_weather_set",
+   "name": "Weather",
+   "name_ar": "الطقس",
+   "type": "ncall",
+   "ui": "buttons",
+   "category": "World",
+   "description": "SET_WEATHER 01F6A4A5A6E8B0E5 (handler 0x6FC52E0) on the script thread: (hash, 1, 1, 0, 0.0, 0, 0) = immediate (prev = current = next). The game maps the base type to the current season's variant through the alias table [0xDB96A58]. Weather list: [0xDB96A38] (168 types, 0x38 each; the first 16 are the base types, names matched by joaat). Native name/args: XeMo's GTA VI native DB (github.com/OnlyMoisties/gta6-native-db), checked against the game code.",
+   "description_ar": "يغيّر الطقس على طول للنوع اللي تختاره. اللعبة تختار نسخة الموسم الحالي منه.",
+   "options": [
+    {
+     "name": "Sunny",
+     "name_ar": "مشمس",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "614A1F91",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Clouds",
+     "name_ar": "غيوم",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "30FDAF5C",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Overcast",
+     "name_ar": "غائم",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "BB898D2D",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Overcast dark",
+     "name_ar": "غائم داكن",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "19D4F1D9",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Misty",
+     "name_ar": "ضباب خفيف",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "5974E8E5",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Fog",
+     "name_ar": "ضباب",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "D61BDE01",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Drizzle",
+     "name_ar": "رذاذ",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "995C7F44",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Shower",
+     "name_ar": "زخات",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "E72679D5",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Rain",
+     "name_ar": "مطر",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "54A69840",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Thunder",
+     "name_ar": "رعد",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "B677829F",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Thunderstorm",
+     "name_ar": "عاصفة رعدية",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "7C1C4A13",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Hurricane",
+     "name_ar": "إعصار",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "320D0951",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    },
+    {
+     "name": "Sandstorm",
+     "name_ar": "عاصفة رملية",
+     "steps": [
+      {
+       "native": "6BC52E0",
+       "args": [
+        "B17F6111",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+       ],
+       "script": true
+      }
+     ]
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يغيّر الطقس فورًا: مشمس، مطر، رعد، إعصار...",
+   "hint_en": "Sets the weather immediately: sunny, rain, thunder, hurricane..."
+  },
+  {
+   "id": "gta6_no_vignette",
+   "name": "No vignette",
+   "name_ar": "بدون تغميق الأطراف",
+   "type": "checkbox",
+   "category": "Visual",
+   "description": "0xE722AF and 0xE724CD: jne -> jmp, the vignette passes are skipped. From ZiZc3's VI-Patch (github.com/ZiZc3/VI-Patch).",
+   "description_ar": "يشيل التغميق اللي يطلع في أطراف الشاشة لما تسوق بسرعة أو تصوّب. مأخوذ من VI-Patch حق ZiZc3 (github.com/ZiZc3/VI-Patch). ولازم تشغّله كل مرة تفتح اللعبة.",
+   "memory": [
+    {
+     "offset": "A722AF",
+     "on": "E9A400000090",
+     "off": "0F85A3000000"
+    },
+    {
+     "offset": "A724CD",
+     "on": "E93101000090",
+     "off": "0F8530010000"
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يشيل التغميق اللي يطلع في أطراف الشاشة لما تسوق بسرعة أو تصوّب.",
+   "hint_en": "Removes the dark screen corners."
+  },
+  {
+   "id": "gta6_no_dof",
+   "name": "No depth of field",
+   "name_ar": "بدون ضبابية الخلفية",
+   "type": "checkbox",
+   "category": "Visual",
+   "description": "One byte at 0x44252BB (02 -> 00): DoF mode off. From ZiZc3's VI-Patch (github.com/ZiZc3/VI-Patch).",
+   "description_ar": "الخلفية تظل واضحة، ما تصير ضبابية. مأخوذ من VI-Patch حق ZiZc3 (github.com/ZiZc3/VI-Patch). ولازم تشغّله كل مرة تفتح اللعبة.",
+   "memory": [
+    {
+     "offset": "40252BB",
+     "on": "00",
+     "off": "02"
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "الخلفية تظل واضحة، ما تصير ضبابية.",
+   "hint_en": "Keeps the background sharp."
+  },
+  {
+   "id": "gta6_no_lens_flare",
+   "name": "No lens flare",
+   "name_ar": "بدون وهج العدسة",
+   "type": "checkbox",
+   "category": "Visual",
+   "description": "Timecycle slot 0xE727E9 forced to PhotoMode_LensFlaresMin (hash 0x17E9AD94 at 0xE72FF4/0xE7300E). From ZiZc3's VI-Patch (github.com/ZiZc3/VI-Patch).",
+   "description_ar": "يشيل الوهج اللي يطلع من الشمس والأنوار. مأخوذ من VI-Patch حق ZiZc3 (github.com/ZiZc3/VI-Patch). ولازم تشغّله كل مرة تفتح اللعبة.",
+   "memory": [
+    {
+     "offset": "A7300E",
+     "on": "94ADE917",
+     "off": "2C5E924B"
+    },
+    {
+     "offset": "A72FF4",
+     "on": "94ADE917",
+     "off": "2C5E924B"
+    },
+    {
+     "offset": "A727E9",
+     "on": "C5FA100577A34509E9F607000090909090909090909090",
+     "off": "C4C17A1086F4010000C5F057C9C5F82EC10F87EC070000"
+    }
+   ],
+   "onionhen": [],
+   "hint_ar": "يشيل الوهج اللي يطلع من الشمس والأنوار.",
+   "hint_en": "Removes lens flares from the sun and lights."
+  }
+ ],
+ "nativehook": {
+  "got": "A3EA780",
+  "cave": "8F6BE00",
+  "mailbox": "E7C7E00",
+  "note": "GOT slot of scePadReadState (called every frame on game threads). The tool writes an 85-byte cave into the zero padding at the end of the code and a 256-byte command mailbox in unused bss, then points the slot at the cave. Natives take the global native lock themselves. \"chain\" = the FPS overlay entry (0x9369400): when it is in the GOT slot it runs first and then jumps to the cave, so the hook still counts as installed. script_hook/script_cave (2026-11-28): a second entry on the script thread: the first 6 bytes of the PLAYER_PED_ID handler (0x707C1D0) jump to a 91-byte cave at 0x936BD00 that takes mailbox flag 5 (steps with \"script\": true), then runs the displaced bytes and jumps back. Needed for natives that create things (CREATE_PED crashed from the pad thread).",
+  "chain": "8F69400",
+  "script_hook": "6C7C1D0",
+  "script_cave": "8F6BD00"
+ }
+}

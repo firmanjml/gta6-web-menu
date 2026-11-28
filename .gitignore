@@ -1,0 +1,4 @@
+dist/
+*.o
+*.elf
+node_modules/

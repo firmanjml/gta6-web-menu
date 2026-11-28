@@ -1,0 +1,158 @@
+# GTA VI Live Remote
+
+A phone remote for **GTA VI story mode** on a jailbroken **PS5**. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` on your phone and you get the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) cards plus a **vehicle spawner**. No PC stays in the loop.
+
+| | |
+|---|---|
+| Game | GTA VI, PS5 **PPSA38500 v01.002.001** only. Other versions are detected and every card is blocked |
+| Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
+| Phone | Any current browser on the same network |
+
+> **Status: not tested on a console.** I have no PS5. Everything below was checked against a simulated
+> console only (see [What was tested](#what-was-tested)). **Firmware 10.x compatibility is unverified.**
+> Follow the [console test procedure](#console-test-procedure) before relying on it, and save first.
+
+## Use it
+
+1. Start GTA VI and load into story mode.
+2. Send **ps5debug-NG** to the console and wait for its notification.
+3. Send `gta6-live-remote.elf` to the ELF loader (port 9021). A notification shows the address.
+4. Open `http://<PS5 IP>:8744` on your phone. The remote connects to ps5debug by itself; if the game was not running yet, press **Connect**.
+
+Connecting only reads. Nothing is written to the game until you press a card button.
+
+Sending the payload again replaces the running copy.
+
+## Vehicle spawner
+
+Pick one of 254 vehicles (search by name), press **Spawn**. The card shows the phase and a timer while the model loads, then one of:
+
+| Result | Meaning |
+|---|---|
+| Spawned … next to you | The game recorded a new vehicle |
+| Spawn call ran, but the game did not report a new vehicle | The call completed; look around you |
+| … did not load within 6 s | Nothing spawned, the model request was released. Try again |
+| This game build has no model for … | The model is not in the game's model table |
+| No player found | Load into story mode first |
+| The game did not run the call | Paused or in a menu. Unpause and retry |
+| Game build check failed | The spawner refuses to run |
+
+Only one action runs at a time. A second tap, or a second phone, gets "another action is still running" and nothing is queued.
+
+### How the spawn works
+
+The model-loading sequence is the one in XeMo's Basic Menu (`src/Engine.cpp`):
+
+1. Look the 64-bit model hash up in the game's model table (memory reads only).
+2. `StreamRequest` the model.
+3. Poll `StreamReadyA` and `StreamReadyB` every 100 ms, for at most 6 s.
+4. When both pass: set the "last cheat vehicle" handle to none (so the previous vehicle stays), then call the game's own cheat spawn `SpawnVehicle(hash)`, which places the vehicle next to the player.
+5. `StreamRelease` the request. This runs after a spawn, after a timeout, and after an error if the game still answers. If the remote dies in between, the next spawn releases the leftover request first.
+
+Before step 2 it repeats Basic Menu's own checks (cheat-table entries, player present), on top of Live Mods' game-build check.
+
+### What Live Mods' game-call interface could not do
+
+Live Mods calls game code through a mailbox serviced on the game's pad-read thread. That mailbox can only call **script-native handlers**: functions that take one pointer to `{args, result}`.
+
+The spawn needs three things that have no such handler:
+
+- **The spawn itself.** The native DB's only `CREATE_VEHICLE` candidate takes a script struct handle; a plain pointer does not work. Basic Menu uses the internal `SpawnVehicle(u64 hash)` instead, an ordinary function.
+- **The release.** No release native is named in the DB. Basic Menu calls the internal `StreamRelease(u16*)`.
+- **The request and ready checks**, as Basic Menu does them: ordinary functions, `StreamRequest` with 8 arguments (two on the stack).
+
+What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods already does this for one fixed function (the 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+
+## Cards from Live Mods
+
+Frame rate (30 / 60 / 120 + FPS counter), cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level, fix vehicle, vehicle invincible, engine, weather, no vignette, no depth of field, no lens flare. They behave as in Live Mods v1.1; see its README.
+
+Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the remote on port 755, on the console itself.
+
+## Notes
+
+- **Story mode only.** Use at your own risk and save often. Changes live in the game's memory and reset when the game restarts.
+- Live Mods v1.1 has no automatic online check, only the game-build check and this notice; that is unchanged here. Basic Menu's PSN-reachability lock runs inside the game process and could not be reproduced over ps5debug. Do not use this online.
+- **Anyone on your network can open the page**, just as anyone on your network can already reach ps5debug. Do not forward the port to the internet.
+- **"Add to Home Screen" gives you an icon, not a full install.** The page is plain HTTP on a LAN address, so browsers will not run its service worker or offer "Install app". Run the Linux build behind HTTPS (for example `tailscale serve 8744`) if you want a real installable PWA.
+- A browser cannot talk to ps5debug directly (it speaks raw TCP), which is why the remote exists. Hosting the page on Vercel or similar cannot work for the same reason.
+
+## Run it on a PC instead
+
+The same program builds for Linux and relays from a PC, Raspberry Pi or NAS:
+
+```sh
+make linux
+./dist/gta6-live-remote 192.168.1.20        # the PS5's IP; page on http://<this machine>:8744
+```
+
+Cash and stash need the console to reach this machine on TCP 755.
+
+## Build
+
+```sh
+# PS5 payload: needs clang, lld and the ps5-payload-sdk (github.com/ps5-payload-dev/sdk, release zip)
+make ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk       # -> dist/gta6-live-remote.elf
+make send PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk PS5_HOST=192.168.1.20
+
+make linux                                           # -> dist/gta6-live-remote
+make test                                            # needs Node.js 20+
+```
+
+| Path | Contents |
+|---|---|
+| `src/main.c` | Entry point (PS5 payload and Linux) |
+| `src/http.c` | HTTP server and API |
+| `src/app.c` | Session state, one-job-at-a-time worker, JSON for the page |
+| `src/mods.c` | Mod engine from Live Mods v1.1, ported to POSIX, plus the vehicle spawner (`vspawn`) |
+| `src/ps5rpc.c` | ps5debug client from Live Mods, ported to BSD sockets |
+| `src/json.c` | JSON parser from Live Mods (unchanged) |
+| `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions (unchanged) |
+| `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
+| `web/` | The page (embedded in the executable) |
+| `test/` | Simulated console, end-to-end tests, call-stub test |
+
+## What was tested
+
+`make test` runs 23 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the remote does what it is meant to do; they cannot show that the real game reacts the same way.
+
+- The call stub's exact bytes are executed natively on x86-64 (same calling convention as the PS5): all 8 arguments arrive, the stack is aligned, the return value is stored.
+- Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
+- Timeout, unknown model, paused game, pause in the middle of a load, remote killed mid-spawn: nothing is spawned by mistake and no model request is left behind.
+- Duplicate requests are refused; the page keeps answering during a slow load.
+- Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
+- Live Mods cards of each type still work through the ported engine.
+- All 254 model hashes recompute from their names.
+
+Not tested: anything on a real PS5, including the payload starting, the loopback connection to ps5debug-NG, the cash/stash breakpoint on the console, and the page on a real phone.
+
+## Console test procedure
+
+Save your game first. Keep a way to send payloads ready. Do each step only if the one before passed.
+
+1. **Payload starts.** Game in story mode, ps5debug-NG loaded, send the ELF. Expect a notification with the address. Open the page. *Fail: no notification, or the page does not load.*
+2. **Connect is read-only.** The header should say "Connected · game running · FW 10.xx" with no version warning. *Fail: "unsupported game version" (wrong build: stop here) or "ps5debug is running but the game is not".*
+3. **A known-good card.** Press Wanted level ★, then None. This is plain Live Mods behaviour and proves the hook and mailbox work on your firmware. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
+4. **First spawn.** On foot, in an open area, pick **Sanchez** (one of Basic Menu's quick spawns) and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
+5. **Repeat and release.** Spawn two more different vehicles. Each should load and appear; the earlier ones stay.
+6. **Timeout path.** Open the pause menu, press Spawn. Expect "The game did not run the call". Unpause, spawn again: it should work.
+7. **Double tap.** Tap Spawn twice quickly. Expect one vehicle.
+
+If step 4 crashes the game, the cause is most likely the call stub's location or the scratch memory on real hardware. Please open an issue with the log from the page.
+
+## Credits
+
+This project is built on other people's work:
+
+- **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and every card definition except the spawner come from Live Mods v1.1.
+- **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) (also at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu. Vehicle display names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
+- **ZiZc3**: [VI-Patch](https://github.com/ZiZc3/VI-Patch) (no vignette, no depth of field, no lens flare, frame-time floor), through Live Mods.
+- The **ps4debug / ps5debug / ps5debug-NG** authors, for the debugger payload and its protocol documentation. ps5debug-NG is a separate payload and is not included here.
+- **John Törnblom** and contributors: ps5-payload-sdk, used to build the payload.
+- **Daniel Hepper**: font8x8 (public domain), used by Live Mods' FPS counter.
+
+## License
+
+Same terms as the projects it builds on: give credit, keep it open source in a public repository, and do not sell it. See [LICENSE](LICENSE).
+
+This is an unofficial fan project, not affiliated with or endorsed by Rockstar Games, Take-Two Interactive or Sony Interactive Entertainment. It contains no game code or assets. For use with a copy of the game you own, in offline story mode only.

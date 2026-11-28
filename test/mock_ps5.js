@@ -1,0 +1,262 @@
+// A stand-in for the console: a ps5debug server (wire protocol as in ps5debug-NG's PROTOCOL.md) in front
+// of a simulated GTA VI process. It is NOT the game. It models only what the remote relies on:
+//   - process memory (the 0x400000 image plus a small heap), with unmapped reads failing
+//   - the game thread calling scePadReadState through its GOT slot every frame: when the slot points
+//     at the mailbox cave and the cave bytes are the expected ones, the mailbox is serviced
+//   - the spawner's call stub: when the mailbox calls it, the Basic Menu functions are simulated
+//     (StreamRequest / StreamReadyA / StreamReadyB / StreamRelease / SpawnVehicle)
+// Tests use it to check the order and arguments of everything the remote does to the game.
+'use strict';
+const net = require('node:net');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const BASE = 0x400000n;
+const IMAGE_END = BASE + 0xE7C8000n;
+const HEAP = 0x200000000n;
+const HEAP_END = HEAP + 0x100000n;
+const A = {
+  got: BASE + 0xA3EA780n, cave: BASE + 0x8F6BE00n, mailbox: BASE + 0xE7C7E00n, thunk: BASE + 0x8F6BD60n,
+  spawn: BASE + 0x5378380n, request: BASE + 0x1908520n, readyA: BASE + 0x693730n, readyB: BASE + 0x685DF0n,
+  release: BASE + 0x6B9DA0n, streamCtx: BASE + 0xCC64B30n, archetypes: BASE + 0xE561800n,
+  lastVeh: BASE + 0xA753E4Cn, playerPed: BASE + 0xDCDBCB0n, cheatTable: BASE + 0x9ECE1D0n,
+  nPlayerPedId: BASE + 0x6C7C1D0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
+};
+const REAL_PAD_READ = 0x80053C000n;
+const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
+const PED = HEAP + 0x1000n;
+const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
+
+function caveBytes(mb, orig) {
+  const t = Buffer.from([
+    0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0x83, 0x38, 0x01, 0x75, 0x3A,
+    0x53, 0x57, 0x56, 0x52, 0x51, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,
+    0x48, 0x89, 0xC3, 0xB8, 0x01, 0, 0, 0, 0xBA, 0x03, 0, 0, 0, 0xF0, 0x0F, 0xB1, 0x13, 0x75, 0x0D,
+    0x48, 0x8D, 0x7B, 0x10, 0xFF, 0x53, 0x08, 0xC7, 0x03, 0x02, 0, 0, 0,
+    0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x59, 0x5A, 0x5E, 0x5F, 0x5B,
+    0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0]);
+  t.writeBigUInt64LE(mb, 2); t.writeBigUInt64LE(orig, 75);
+  return t;
+}
+
+class MockPs5 {
+  // opts: wrongBuild, noPlayer, badCheatTable, thunkAreaUsed, models (array of {hash, where: 'main'|'alt'|'excluded'})
+  constructor(opts = {}) {
+    this.opts = opts;
+    this.pages = new Map();
+    this.paused = false;        // game paused: the pad-read hook is not called
+    this.loadMs = 300;          // time a model takes to become ready
+    this.neverLoad = false;
+    this.recordHandle = true;   // SpawnVehicle stores the new handle in LastCheatVeh
+    this.requests = new Map();  // live streaming requests: index -> {model, t0}
+    this.nextReq = 1;
+    this.spawned = [];          // model hashes spawned (hex)
+    this.calls = [];            // every function the "game" was asked to run
+    this.errors = [];           // things the real game would not survive
+    this.writes = 0;            // PROC_WRITE commands received
+    this.models = new Map();    // hash -> model id
+    this.sockets = new Set();
+    this.setup();
+  }
+
+  // ---- memory ----
+  mapped(addr, len) {
+    const end = addr + BigInt(len);
+    return (addr >= BASE && end <= IMAGE_END) || (addr >= HEAP && end <= HEAP_END);
+  }
+  page(n) { let p = this.pages.get(n); if (!p) { p = Buffer.alloc(4096); this.pages.set(n, p); } return p; }
+  read(addr, len) {
+    const out = Buffer.alloc(len);
+    for (let i = 0; i < len;) { const a = addr + BigInt(i); const off = Number(a & 0xFFFn); const n = Math.min(len - i, 4096 - off); this.page(a >> 12n).copy(out, i, off, off + n); i += n; }
+    return out;
+  }
+  write(addr, buf) {
+    for (let i = 0; i < buf.length;) { const a = addr + BigInt(i); const off = Number(a & 0xFFFn); const n = Math.min(buf.length - i, 4096 - off); buf.copy(this.page(a >> 12n), off, i, i + n); i += n; }
+  }
+  u16(a) { return this.read(a, 2).readUInt16LE(0); }
+  u32(a) { return this.read(a, 4).readUInt32LE(0); }
+  u64(a) { return this.read(a, 8).readBigUInt64LE(0); }
+  w16(a, v) { const b = Buffer.alloc(2); b.writeUInt16LE(v); this.write(a, b); }
+  w32(a, v) { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); this.write(a, b); }
+  w64(a, v) { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt.asUintN(64, BigInt(v))); this.write(a, b); }
+
+  setup() {
+    const o = this.opts;
+    const defs = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'gta6_ppsa38500_0100.json'), 'utf8'));
+    for (const v of defs.verify) {   // the bytes the remote checks to confirm the game build
+      const b = Buffer.from(v.bytes, 'hex');
+      if (o.wrongBuild) b[0] ^= 0xFF;
+      this.write(BASE + BigInt('0x' + v.offset), b);
+    }
+    // memory the cards read their state from: original ("off") bytes, as in a freshly started game
+    for (const m of defs.mods) {
+      const sets = m.memory ? [m.memory] : (m.options || []).map((x) => x.memory || []);
+      for (const set of sets) for (const e of set) if (e.off && !e.init) this.write(BASE + BigInt('0x' + e.offset), Buffer.from(e.off, 'hex'));
+    }
+    this.w64(A.got, REAL_PAD_READ);
+    const cheats = [0, 0, 0x53775C0n, 0x5377AC0n, 0x5377D50n, 0, 0x53780C0n];
+    cheats.forEach((v, i) => this.w64(A.cheatTable + BigInt(i * 8), v ? BASE + BigInt(v) + (o.badCheatTable ? 0x10n : 0n) : 0n));
+    if (!o.noPlayer) { this.w64(A.playerPed, PED); this.w32(PED + 0x9Cn, PED_HANDLE); }
+    this.w32(A.lastVeh, 0x00012345);
+    this.write(A.clock, Buffer.from(new Uint32Array([12, 0, 0]).buffer));
+    if (o.thunkAreaUsed) this.write(A.thunk, Buffer.from('CCCCCCCCCCCCCCCC', 'hex'));
+
+    // archetype map (Basic Menu LookupModel): u32 buckets at +4, 0x58-byte buckets from +8
+    const BUCKETS = 64n; let heap = HEAP + 0x4000n; let id = 0x1000;
+    const alloc = (n) => { const a = heap; heap += BigInt((n + 15) & ~15); return a; };
+    this.w32(A.archetypes + 4n, Number(BUCKETS));
+    const per = new Map();
+    for (const m of o.models || []) {
+      const h = BigInt('0x' + m.hash); const b = h % BUCKETS;
+      if (!per.has(b)) per.set(b, { main: [], alt: [], excl: [] });
+      const model = id++;
+      (m.where === 'alt' ? per.get(b).alt : per.get(b).main).push([h, model]);
+      if (m.where === 'excluded') per.get(b).excl.push(model); else this.models.set(m.hash, model);
+    }
+    for (const [b, e] of per) {
+      const B = A.archetypes + 8n + b * 0x58n;
+      if (e.main.length) {
+        const keys = alloc(8 * e.main.length), vals = alloc(4 * e.main.length);
+        e.main.forEach(([h, v], i) => { this.w64(keys + BigInt(i * 8), h); this.w32(vals + BigInt(i * 4), v); });
+        this.w32(B + 4n, e.main.length); this.w64(B + 8n, keys); this.w64(B + 0x18n, vals);
+      }
+      if (e.alt.length) {
+        const arr = alloc(16 * e.alt.length);
+        e.alt.forEach(([h, v], i) => { this.w64(arr + BigInt(i * 16), h); this.w32(arr + BigInt(i * 16 + 8), v); });
+        this.w64(B + 0x48n, arr); this.w16(B + 0x50n, e.alt.length);
+      }
+      if (e.excl.length) {
+        const xl = alloc(4 * e.excl.length);
+        e.excl.forEach((v, i) => this.w32(xl + BigInt(i * 4), v | 0x40000000));   // only the low 22 bits are compared
+        this.w32(B + 0x24n, e.excl.length); this.w64(B + 0x28n, xl);
+      }
+    }
+  }
+
+  // ---- the game thread: one pad read per frame ----
+  frame() {
+    if (this.paused) return;
+    const got = this.u64(A.got);
+    if (got === REAL_PAD_READ) return;
+    if (got !== A.cave) { this.errors.push(`GOT slot points at 0x${got.toString(16)}`); return; }
+    if (!this.read(A.cave, 85).equals(caveBytes(A.mailbox, REAL_PAD_READ))) { this.errors.push('GOT points at the cave but the cave bytes are wrong'); return; }
+    if (this.u32(A.mailbox) !== 1) return;
+    this.w32(A.mailbox, 3);
+    const fn = this.u64(A.mailbox + 8n);
+    const argsPtr = this.u64(A.mailbox + 0x10n), retPtr = this.u64(A.mailbox + 0x18n);
+    const args = []; for (let i = 0; i < 16; i++) args.push(this.u64(argsPtr + BigInt(i * 8)));
+    const ret = this.native(fn, args);
+    ret.forEach((v, i) => this.w64(retPtr + BigInt(i * 8), v));
+    this.w32(A.mailbox, 2);
+  }
+
+  native(fn, args) {
+    if (fn === A.thunk) {
+      if (!this.read(A.thunk, THUNK.length).equals(THUNK)) { this.errors.push('call stub invoked but its bytes are wrong'); return [0n]; }
+      return [this.cfunc(args[0], args.slice(1, 9))];
+    }
+    this.calls.push({ fn: 'native', addr: fn, args: args.slice(0, 8) });
+    if (fn === A.nPlayerPedId) return [BigInt(PED_HANDLE), 0n];
+    if (fn === A.nSetClockTime) { this.write(A.clock, Buffer.from(new Uint32Array([Number(args[0]), Number(args[1]), Number(args[2])]).buffer)); return []; }
+    return [0n];
+  }
+
+  // the Basic Menu functions, called with real SysV arguments by the stub
+  cfunc(target, a) {
+    const hex = (v) => '0x' + v.toString(16);
+    if (target === A.request) {
+      const [req, model, ctx, a4, a5, a6, a7, aux] = a;
+      this.calls.push({ fn: 'StreamRequest', req, model: this.u32(model) });
+      if (ctx !== A.streamCtx || a4 !== 0n || a5 !== 9n || a6 !== 1n || a7 !== 0n) this.errors.push(`StreamRequest: wrong arguments ${a.map(hex)}`);
+      if (aux !== req + 0x10n || model !== req + 8n) this.errors.push('StreamRequest: unexpected pointer layout');
+      if (!this.read(aux, 16).equals(Buffer.alloc(16))) this.errors.push('StreamRequest: aux block not zeroed');
+      if (![...this.models.values()].includes(this.u32(model))) this.errors.push(`StreamRequest: unknown model id ${this.u32(model)}`);
+      const idx = this.nextReq++;
+      this.requests.set(idx, { model: this.u32(model), t0: Date.now(), at: req });
+      this.w16(req, idx);
+      return 0n;
+    }
+    if (target === A.readyA || target === A.readyB) {
+      const r = this.requests.get(this.u16(a[0]) & 0x3FFF);
+      this.calls.push({ fn: target === A.readyA ? 'StreamReadyA' : 'StreamReadyB', req: a[0] });
+      if (!r) { this.errors.push('ready check on a request that does not exist'); return 0xDEAD00n; }
+      const need = target === A.readyA ? this.loadMs / 2 : this.loadMs;
+      const ready = !this.neverLoad && Date.now() - r.t0 >= need;
+      return 0xDEAD00n | (ready ? 1n : 0n);   // only AL is the bool; the upper bits are junk, as in real code
+    }
+    if (target === A.release) {
+      const idx = this.u16(a[0]) & 0x3FFF;
+      this.calls.push({ fn: 'StreamRelease', req: a[0], idx });
+      if (!this.requests.delete(idx)) this.errors.push(`StreamRelease of unknown request ${idx}`);
+      this.w16(a[0], 0);
+      return 0n;
+    }
+    if (target === A.spawn) {
+      const hash = a[0].toString(16).toUpperCase().padStart(16, '0');
+      this.calls.push({ fn: 'SpawnVehicle', hash, lastVeh: this.u32(A.lastVeh) });
+      const model = this.models.get(hash);
+      const loaded = [...this.requests.values()].some((r) => r.model === model && Date.now() - r.t0 >= this.loadMs);
+      if (model === undefined) this.errors.push(`SpawnVehicle: unknown hash ${hash}`);
+      else if (!loaded) this.errors.push(`SpawnVehicle before the model was loaded (${hash})`);
+      if (this.u32(A.lastVeh) !== 0x1FFFF) this.errors.push('SpawnVehicle: LastCheatVeh was not reset (the previous vehicle would be deleted)');
+      this.spawned.push(hash);
+      if (this.recordHandle) this.w32(A.lastVeh, 0x00020000 + this.spawned.length);
+      return 0n;
+    }
+    this.errors.push(`call to an address the mock does not know: ${hex(target)}`);
+    return 0n;
+  }
+
+  // ---- ps5debug protocol ----
+  listen(port = 0) {
+    this.server = net.createServer((s) => this.client(s));
+    this.timer = setInterval(() => this.frame(), 8);
+    return new Promise((res) => this.server.listen(port, '127.0.0.1', () => { this.port = this.server.address().port; res(this.port); }));
+  }
+  async close() {
+    clearInterval(this.timer);
+    for (const s of this.sockets) s.destroy();
+    await new Promise((res) => this.server.close(res));
+  }
+  client(s) {
+    this.sockets.add(s); s.setNoDelay(true);
+    s.on('close', () => this.sockets.delete(s));
+    s.on('error', () => {});
+    let buf = Buffer.alloc(0); let pending = null;   // pending = {addr, len} of a write waiting for its data
+    const status = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); s.write(b); };
+    const OK = 0x80000000, ERR = 0xF0000001;
+    s.on('data', (d) => {
+      buf = Buffer.concat([buf, d]);
+      for (;;) {
+        if (pending) {
+          if (buf.length < pending.len) return;
+          this.write(pending.addr, buf.subarray(0, pending.len)); buf = buf.subarray(pending.len); pending = null;
+          status(OK); continue;
+        }
+        if (buf.length < 12) return;
+        if (buf.readUInt32LE(0) !== 0xFFAABBCC) { buf = buf.subarray(1); continue; }
+        const cmd = buf.readUInt32LE(4), dl = buf.readUInt32LE(8);
+        if (buf.length < 12 + dl) return;
+        const body = buf.subarray(12, 12 + dl); buf = buf.subarray(12 + dl);
+        if (cmd === 0xBD000001) { const v = Buffer.from('1.3'); const l = Buffer.alloc(4); l.writeUInt32LE(v.length); s.write(Buffer.concat([l, v])); }
+        else if (cmd === 0xBD000501) { const v = Buffer.from('ps5debug-NG by OSR v1.3.2 [mock]\x001.1'); const l = Buffer.alloc(4); l.writeUInt32LE(v.length); s.write(Buffer.concat([l, v])); }
+        else if (cmd === 0xBD000500) { const v = Buffer.alloc(2); v.writeUInt16LE(1001); s.write(v); }
+        else if (cmd === 0xBDAA0001) {
+          const procs = [['SceShellCore', 60], [this.opts.noGame ? 'other.elf' : 'eboot.bin', 77]];
+          const out = Buffer.alloc(4 + procs.length * 36); out.writeUInt32LE(procs.length, 0);
+          procs.forEach(([n, p], i) => { out.write(n, 4 + i * 36, 'latin1'); out.writeUInt32LE(p, 4 + i * 36 + 32); });
+          status(OK); s.write(out);
+        } else if (cmd === 0xBDAA0002) {
+          const addr = body.readBigUInt64LE(4), len = body.readUInt32LE(12);
+          if (!this.mapped(addr, len)) status(ERR); else { status(OK); s.write(this.read(addr, len)); }
+        } else if (cmd === 0xBDAA0003) {
+          const addr = body.readBigUInt64LE(4), len = body.readUInt32LE(12);
+          this.writes++;
+          if (!this.mapped(addr, len)) status(ERR); else { status(OK); pending = { addr, len }; }
+        } else status(ERR);
+      }
+    });
+  }
+}
+
+module.exports = { MockPs5, A, BASE, THUNK, PED_HANDLE };
