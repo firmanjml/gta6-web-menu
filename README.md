@@ -83,7 +83,7 @@ The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
 - **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
-- **Wanted level → None** left red stars on a console when it used Live Mods' native call. It now calls the internal function Basic Menu uses (`SetPlayerWanted(ped, 0, 1, 1, 1)`) through the call stub. Not yet confirmed on a console.
+- **Wanted level → None turns the stars red instead of removing them** (reported from a console). That happens with Live Mods' native call and also with the internal function Basic Menu uses, which the menu calls now. What red stars mean in the game is not known here.
 
 ## Options from Live Mods
 
