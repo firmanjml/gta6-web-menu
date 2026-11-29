@@ -51,6 +51,58 @@ static int batch_test(void) {
     return ok;
 }
 
+/* Execute the exact cash stub bytes with real SysV functions. The combined balance is
+ * deliberately different from wallet+stash; test null player/component/inventory too. */
+static uint64_t cash_inventory = 0x12345678, cash_seen[4];
+static unsigned char cash_component[0x20];
+static int cash_component_present, cash_calls, cash_emitted, cash_aligned;
+__attribute__((noinline)) static uint64_t cash_resolve(uint32_t handle) {
+    cash_calls++;
+    return handle == 0x60005 && cash_component_present ? (uintptr_t)cash_component : 0;
+}
+__attribute__((noinline)) static uint64_t cash_total(uint64_t inventory) {
+    cash_calls++; return inventory == cash_inventory ? 77777 : 0;
+}
+__attribute__((noinline)) static uint64_t cash_amount(uint64_t inventory, uint32_t category, uint32_t item) {
+    cash_calls++;
+    if (inventory != cash_inventory || category != 0x7c407083) return 0;
+    switch (item) { case 0x96f2de61: return 12345; case 0xa1768710: return 8765;
+                   case 0x545aa73a: return 7; case 0x3cc9bcdc: return 11; }
+    return 0;
+}
+__attribute__((noinline, optimize("O0"))) static void cash_emit(uint64_t total, uint64_t wallet, uint64_t stash, uint64_t other) {
+    cash_calls++; cash_emitted++;
+    cash_aligned = ((uintptr_t)__builtin_frame_address(0) & 15) == 0;
+    cash_seen[0] = total; cash_seen[1] = wallet; cash_seen[2] = stash; cash_seen[3] = other;
+}
+static int cash_test(void) {
+    int len; const unsigned char *code = mods_cash_stub(&len);
+    unsigned char *mem = mmap(NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem == MAP_FAILED) return 0;
+    memcpy(mem, code, len);
+    unsigned char player[0xa0] = {0}; uint32_t handle = 0x60005;
+    memcpy(player + 0x9c, &handle, 4);
+    memcpy(cash_component + 0x18, &cash_inventory, 8);
+    uint64_t player_slot = (uintptr_t)player;
+    uint64_t args[5] = { (uintptr_t)&player_slot, (uintptr_t)cash_resolve, (uintptr_t)cash_total,
+                         (uintptr_t)cash_amount, (uintptr_t)cash_emit }, ret[8] = {0};
+    struct { uint64_t *args, *ret; } ctx = {args, ret};
+    void (*stub)(void *) = (void (*)(void *))mem;
+    cash_component_present = 1; stub(&ctx);
+    uint64_t expected[4] = {77777, 12345, 8765, 18};
+    int ok = len <= 512 && cash_calls == 7 && cash_emitted == 1 && cash_aligned && ret[0] == 1 &&
+             !memcmp(cash_seen, expected, sizeof expected) && !memcmp(ret + 1, expected, sizeof expected);
+    player_slot = 0; cash_calls = 0; stub(&ctx);
+    ok = ok && ret[0] == 0 && cash_calls == 0 && cash_emitted == 1;
+    player_slot = (uintptr_t)player; cash_component_present = 0; stub(&ctx);
+    ok = ok && ret[0] == 0 && cash_calls == 1 && cash_emitted == 1;
+    cash_component_present = 1; memset(cash_component + 0x18, 0, 8); cash_calls = 0; stub(&ctx);
+    ok = ok && ret[0] == 0 && cash_calls == 1 && cash_emitted == 1;
+    munmap(mem, 4096);
+    printf("cash stub (%d bytes): four balances, SysV alignment, null paths: %s\n", len, ok ? "PASS" : "FAIL");
+    return ok;
+}
+
 int main(void) {
     int len; const unsigned char *code = mods_vs_thunk(&len);
     unsigned char *mem = mmap(NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -73,5 +125,6 @@ int main(void) {
     printf("1-arg pointer call: %s\n", ok2 ? "ok" : "WRONG");
     printf("stub length %d bytes: %s\n", len, ok && ok2 ? "PASS" : "FAIL");
     int ok3 = batch_test();
-    return ok && ok2 && ok3 ? 0 : 1;
+    int ok4 = cash_test();
+    return ok && ok2 && ok3 && ok4 ? 0 : 1;
 }

@@ -99,6 +99,8 @@ Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of fie
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
+After a verified cash or stash write, this branch also attempts the game's cash-balance notification on the script thread. It reads the combined, wallet, stash and other currency balances inside one call, then invokes the event emitter at `0x03FA9540` for this build. The log distinguishes a completed refresh call from a failed or skipped one; a successful memory write remains successful if the refresh fails. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
+
 ## Notes
 
 - **Story mode only.** Use at your own risk and save often. Changes live in the game's memory and reset when the game restarts.

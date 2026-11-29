@@ -18,6 +18,26 @@
    "offset": "56C23AC",
    "bytes": "498B4218488B4F08480101",
    "note": "Inventory sum callback, match branch (0x5AC23AC): mov rax,[r10+0x18]; mov rcx,[rdi+8]; add [rcx],rax. The cash/stash mods put a temporary execution breakpoint here."
+  },
+  {
+   "offset": "1ADFF60",
+   "bytes": "89F82500003E003D00000600753A81E7FFFF01000FAF3DD1",
+   "note": "Cash refresh: inventory component resolver"
+  },
+  {
+   "offset": "1ADDA40",
+   "bytes": "554889E5415741564155415453504885FF0F84BD00000044",
+   "note": "Cash refresh: combined currency getter"
+  },
+  {
+   "offset": "1ADDB30",
+   "bytes": "554889E54157415641554154534881EC480100004C8B2D5D",
+   "note": "Cash refresh: category/item amount getter"
+  },
+  {
+   "offset": "3BA9540",
+   "bytes": "4156534C8B05AEBC7A084D85C0740A418B400C413B401075",
+   "note": "Cash refresh: four-balance event emitter; visible HUD effect unconfirmed"
   }
  ],
  "mods": [
@@ -27,8 +47,8 @@
    "name_ar": "الكاش",
    "item": "96F2DE61",
    "default": 20000,
-   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load.",
-   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Then attempts a cash refresh on the script thread; visible HUD redraw is unconfirmed.",
+   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. يحاول تحديث رصيد الشاشة تلقائيًا؛ التحديث غير مؤكد على الجهاز.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -47,8 +67,8 @@
    "name_ar": "المخزن",
    "item": "A1768710",
    "default": 20000,
-   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write.",
-   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. After writing, attempts the cash refresh event on the script thread; visible HUD redraw is unconfirmed.",
+   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. يحاول تحديث رصيد الشاشة تلقائيًا؛ التحديث غير مؤكد على الجهاز.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -1023,6 +1043,15 @@
    "hint_en": "Sets the weather immediately: sunny, rain, thunder, hurricane..."
   }
  ],
+ "cash_refresh": {
+  "cave": "8F69A00",
+  "player": "DCDBCB0",
+  "component": "1ADFF60",
+  "total": "1ADDA40",
+  "amount": "1ADDB30",
+  "emit": "3BA9540",
+  "note": "Experimental cash redraw notification: after a verified wallet/stash write, a generated stub gathers all four balances and emits the cash event in one script-thread mailbox visit. Entry signatures are part of the build verification. Mailbox completion does not confirm visible HUD redraw."
+ },
  "nativehook": {
   "got": "A3EA780",
   "cave": "8F6BE00",

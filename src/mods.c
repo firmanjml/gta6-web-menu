@@ -143,6 +143,7 @@ static int load_text(const char *t, const char *fn) {
         p->nh_shook = json_str(nh, "script_hook", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_hook", "0")) : 0;
         p->nh_scave = json_str(nh, "script_cave", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_cave", "0")) : 0;
     }
+    p->cash_refresh = json_get(r, "cash_refresh");
 mods:;
     JNode *ms = json_get(r, "mods");
     int added = 0;
@@ -728,6 +729,55 @@ static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code
     return 0;
 }
 
+#include "stub_cash.h"
+const unsigned char *mods_cash_stub(int *len) { *len = (int)sizeof cash_refresh_code; return cash_refresh_code; }
+
+/* Best-effort notification AFTER a verified quantity write. Keep the write's success independent
+ * from this unconfirmed HUD path: a timeout must not report that the cash write itself failed.
+ * All balances are read inside one game-thread visit, using the same helpers as 0x01EDD780.
+ * The direct emitter is ordinary SysV; the generated stub adapts the mailbox context and calls it.
+ */
+static void iv_refresh_cash(Mod *m, uint32_t pid) {
+    Pack *p = m->pack;
+    if (!p->cash_refresh || (m->iv_item != 0x96F2DE61 && m->iv_item != 0xA1768710)) return;
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave) {
+        mods_log("  - cash saved; refresh skipped (build/script hook not verified)"); return;
+    }
+    static const char *keys[] = { "player", "component", "total", "amount", "emit" };
+    uint64_t a[5], out[8] = {0};
+    uint64_t caveoff = parse_hex_u64(json_str(p->cash_refresh, "cave", "0"));
+    uint64_t cave = p->base + caveoff;
+    if (caveoff < 0x8F69400 || caveoff > 0x8F6A180 - sizeof cash_refresh_code) {
+        mods_log("  - cash saved; refresh skipped (invalid stub location)"); return;
+    }
+    for (int i = 0; i < 5; i++) {
+        uint64_t off = parse_hex_u64(json_str(p->cash_refresh, keys[i], "0"));
+        if (!off) { mods_log("  - cash saved; refresh skipped (missing %s)", keys[i]); return; }
+        a[i] = p->base + off;
+    }
+    /* Do not share code bytes with any installed hook or spawner stub. */
+    if (ranges_overlap(cave, sizeof cash_refresh_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof cash_refresh_code, p->nh_scave, SC_CAVE_LEN)) {
+        mods_log("  - cash saved; refresh skipped (stub overlaps hook)"); return;
+    }
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof cash_refresh_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof cash_refresh_code, s->pl_batch, sizeof vs_batch_code)))) {
+            mods_log("  - cash saved; refresh skipped (stub overlaps spawner)"); return;
+        }
+    }
+    /* Install/verify code before making the script entry point reachable. No pad hook needed. */
+    if (vs_ensure_code(pid, cave, cash_refresh_code, sizeof cash_refresh_code, "cash refresh stub") != 0 ||
+        nc_ensure_script_hook(p, pid) != 0 || nc_call(p, pid, cave, a, 5, 5, out, 5, 1) != 0) {
+        mods_log("  - cash saved; refresh call did not complete"); return;
+    }
+    if (out[0] != 1) { mods_log("  - cash saved; refresh found no player inventory"); return; }
+    mods_log("  cash refresh call completed (wallet %lld, stash %lld); HUD redraw unconfirmed",
+             (long long)out[2], (long long)out[3]);
+}
+
 static int pl_ok(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
 static void pl_pos(const unsigned char *ent, float *x, float *y, float *z) {   /* ent = the first 0xA0 bytes of an entity */
     float fx, fy, fz; int16_t sx, sy;
@@ -1217,6 +1267,7 @@ int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
         int64_t q = (int64_t)value;
         r = rpc_write_verified(pid, m->iv_inst + 0x18, &q, 8);
         mods_log(r == 0 ? "  ✓ quantity = %lld (verified)" : "  ✗ write failed (%lld)", (long long)q);
+        if (r == 0) iv_refresh_cash(m, pid);
         break; }
     }
     mod_refresh(m, pid);
