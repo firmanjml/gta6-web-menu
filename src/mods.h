@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "json.h"
 
-enum { MT_CHECK, MT_LIST, MT_VALUE, MT_INVITEM, MT_NCALL, MT_VSPAWN };
+enum { MT_CHECK, MT_LIST, MT_VALUE, MT_INVITEM, MT_NCALL, MT_VSPAWN, MT_PSPAWN };
 enum { ST_NC, ST_OFF, ST_ON, ST_PARTIAL, ST_ERR, ST_NA };
 
 typedef struct { uint64_t off; unsigned char *on, *offb; int lon, loff; const char *soff, *son, *sof; int init; } MemE;  /* init = يُكتب عند التثبيت فقط ولا يدخل في فحص الحالة */
@@ -16,7 +16,7 @@ typedef struct { char *name; MemE *mem; int nmem; NStep *ns; int nns; MemE *afte
 enum { VS_IDLE, VS_PREPARING, VS_LOADING, VS_SPAWNING, VS_RELEASING };
 enum { VS_NONE, VS_OK, VS_OK_UNCONFIRMED, VS_TIMEOUT, VS_UNKNOWN_MODEL, VS_NOT_IN_GAME, VS_BUILD_MISMATCH,
        VS_NOT_PICKED_UP, VS_ERROR, VS_BUSY };
-typedef struct { const char *model, *display; uint64_t hash; } VehModel;
+typedef struct { const char *model, *display, *group; uint64_t hash; } VehModel;   /* vehicle or ped model */
 
 typedef struct Pack {
     char file[260];
@@ -24,7 +24,7 @@ typedef struct Pack {
     JNode *root;
     uint64_t base;
     MemE *verify; int nverify;
-    uint64_t nh_got, nh_cave, nh_mb, nh_chain, nh_shook, nh_scave; int has_nh;   /* nativehook: GOT slot we hijack, cave address, command mailbox, optional code that runs first and then jumps to the cave (FPS overlay) */
+    uint64_t nh_got, nh_cave, nh_mb, nh_shook, nh_scave; int has_nh;   /* nativehook: GOT slot we hijack, cave address, command mailbox, script-thread hook site and its cave */
     int verified;               /* 0 = لم يُفحص، 1 = مطابق، -1 = إصدار مختلف */
 } Pack;
 
@@ -45,6 +45,7 @@ typedef struct Mod {
     VehModel *veh; int nveh;
     uint64_t vs_thunk, vs_spawn, vs_request, vs_ready_a, vs_ready_b, vs_release, vs_ctx, vs_archetypes, vs_lastveh, vs_player, vs_cheat_table;
     struct { int index; uint64_t fn; } vs_check[8]; int vs_ncheck;
+    uint64_t ps_n_create, ps_n_change;   /* pspawn: CREATE_PED, CHANGE_PLAYER_PED */
     uint64_t vs_n_ped_id, vs_n_coords;   /* optional natives for the after-spawn report */
     int vs_timeout;                 /* ms to wait for the model */
     volatile int vs_phase, vs_result, vs_sel; volatile unsigned vs_ms;   /* vs_sel = index of the model being / last spawned */

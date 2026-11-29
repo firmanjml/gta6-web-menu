@@ -6,7 +6,7 @@ This project is based on:
   GTA VI Live Mods, Copyright (c) 2026 0x6162 (github.com/0xOthmanGTA)
   https://github.com/0xOthmanGTA/GTA6-Live-Mods
   (src/mods.c, src/mods.h, src/ps5rpc.c, src/ps5rpc.h, src/json.c, src/json.h and
-  defs/gta6_ppsa38500_0100.json come from Live Mods v1.1)
+  defs/gta6_ppsa38500_0100.json come from Live Mods v1.1, modified)
 
   Basic Menu by XeMo
   https://github.com/insertwhatever/basic-menu-src
@@ -14,7 +14,7 @@ This project is based on:
   (the vehicle spawner's model-loading sequence, offsets and model list)
 
 and uses XeMo's GTA VI native DB (https://github.com/OnlyMoisties/gta6-native-db).
-Some cards use patches from ZiZc3's VI-Patch (https://github.com/ZiZc3/VI-Patch).
+Live Mods in turn builds on ZiZc3's VI-Patch (https://github.com/ZiZc3/VI-Patch).
 
 It is released under the same terms as those projects:
 
@@ -34,8 +34,6 @@ IMPLIED. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY ARISING FROM THE USE OF THE SOFTWARE. Use it at your own risk, in
 story mode only.
 
-font8x8 (inside the FPS counter code embedded in the Live Mods definitions) is
-public domain, by Daniel Hepper.
 GTA VI is a trademark of Take-Two Interactive / Rockstar Games. PlayStation and
 PS5 are trademarks of Sony Interactive Entertainment. This project is not
 affiliated with them.

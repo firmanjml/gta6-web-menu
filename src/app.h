@@ -3,7 +3,7 @@
 #define APP_H
 
 #define APP_NAME    "GTA VI Web Menu"
-#define APP_VERSION "0.1.2"
+#define APP_VERSION "0.2.0"
 
 void  app_init(const char *platform, const char *default_host);
 
@@ -12,7 +12,7 @@ void  app_init(const char *platform, const char *default_host);
 int   app_connect(const char *host);
 int   app_disconnect(void);
 int   app_apply(const char *id, int opt, double value, int off);
-int   app_spawn(const char *id, const char *hash_hex);
+int   app_spawn(const char *id, const char *hash_hex, int opts);   /* opts: ped card only, see ps_run in mods.c */
 
 /* malloc'd JSON; the caller frees it. since = last log sequence number the client already has. */
 char *app_state_json(unsigned since);

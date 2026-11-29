@@ -1,5 +1,5 @@
 {
- "_about": "Vehicle spawner card for GTA VI PS5 PPSA38500 01.002.001. Extends the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which stay unmodified. Function and data offsets, the model-loading sequence and the vehicle list come from XeMo's Basic Menu (basic-menu-src: src/Offsets.h, src/Engine.cpp, src/Vehicles.h). Display names come from XeMo's GTA VI native DB (names/vehicles.tsv). All offsets are relative to the image base, like the rest of the definitions.",
+ "_about": "Vehicle spawner card for GTA VI PS5 PPSA38500 01.002.001. Extends the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which this file does not touch. Function and data offsets, the model-loading sequence and the vehicle list come from XeMo's Basic Menu (basic-menu-src: src/Offsets.h, src/Engine.cpp, src/Vehicles.h). Display names come from XeMo's GTA VI native DB (names/vehicles.tsv). All offsets are relative to the image base, like the rest of the definitions.",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "credits": [

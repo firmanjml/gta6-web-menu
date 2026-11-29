@@ -43,6 +43,14 @@ test('every vehicle hash is the MurmurHash3 of its model name, with no duplicate
   assert.equal(new Set(sp.vehicles.map((v) => v.hash)).size, sp.vehicles.length);
 });
 
+test('every ped model hash is the MurmurHash3 of its model name, with no duplicates', () => {
+  const peds = load('ped_spawner.json').mods[0].peds;
+  assert.equal(peds.length, 610);
+  for (const v of peds) assert.equal(mm3(v.model).toString(16).toUpperCase().padStart(16, '0'), v.hash, v.model);
+  assert.equal(new Set(peds.map((v) => v.hash)).size, peds.length);
+  assert.equal(peds.find((v) => v.display === 'Lucia').model, 'player_story000_00');
+});
+
 test('the spawner extends the same game build as the Live Mods definitions', () => {
   assert.equal(ext.extends, main.id);
   assert.equal(ext.version, main.version);

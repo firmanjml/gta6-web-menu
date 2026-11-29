@@ -21,7 +21,7 @@
 
 /* ---------- embedded files ---------- */
 #define ASSET(n) extern const unsigned char asset_##n[], asset_##n##_end[];
-ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
+ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_peds) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
 ASSET(sw_js) ASSET(icon_svg) ASSET(icon_192) ASSET(icon_512)
 
 const Asset *app_asset(const char *path) {
@@ -113,7 +113,7 @@ static const char *status_name(int s) {
     return "nc";
 }
 static const char *type_name(int t) {
-    switch (t) { case MT_CHECK: return "check"; case MT_LIST: return "list"; case MT_VALUE: return "value"; case MT_INVITEM: return "invitem"; case MT_NCALL: return "ncall"; case MT_VSPAWN: return "vspawn"; }
+    switch (t) { case MT_CHECK: return "check"; case MT_LIST: return "list"; case MT_VALUE: return "value"; case MT_INVITEM: return "invitem"; case MT_NCALL: return "ncall"; case MT_VSPAWN: return "vspawn"; case MT_PSPAWN: return "pspawn"; }
     return "?";
 }
 static int jtrue(JNode *n, const char *k) { JNode *v = json_get(n, k); return v && v->t == J_BOOL && v->b; }
@@ -127,7 +127,7 @@ static char *build_cards(void) {
     sb_puts(&b, "[");
     for (int i = 0; i < g_nmods; i++) {
         Mod *m = &g_mods[i];
-        if (jtrue(m->node, "hidden")) continue;       /* used by other cards only (the FPS counter) */
+        if (jtrue(m->node, "hidden")) continue;       /* used by other cards only */
         sb_puts(&b, "{");
         sb_kstr(&b, "id", m->id); sb_kstr(&b, "type", type_name(m->type)); sb_kstr(&b, "cat", m->cat);
         sb_kstr(&b, "name", m->name); sb_kstr(&b, "name_ar", json_str(m->node, "name_ar", ""));
@@ -170,7 +170,7 @@ static char *build_cards(void) {
             }
             sb_close(&b, ']'); sb_puts(&b, ",");
         }
-        if (m->type == MT_VSPAWN) { sb_kint(&b, "nveh", m->nveh); sb_kint(&b, "timeout", m->vs_timeout); }
+        if (m->type == MT_VSPAWN || m->type == MT_PSPAWN) { sb_kint(&b, "nveh", m->nveh); sb_kint(&b, "timeout", m->vs_timeout); }
         sb_close(&b, '}'); sb_puts(&b, ",");
     }
     sb_close(&b, ']');
@@ -279,7 +279,7 @@ int app_apply(const char *id, int opt, double value, int off) {
     int i = find_mod_index(id);
     if (i < 0) return -2;
     Mod *m = &g_mods[i];             /* only fields fixed at load time are read here */
-    if (m->type == MT_VSPAWN) return -2;
+    if (m->type == MT_VSPAWN || m->type == MT_PSPAWN) return -2;
     if (off && m->type != MT_CHECK) return -2;
     if ((m->type == MT_LIST || m->type == MT_NCALL) && (opt < 0 || opt >= m->nopt)) return -2;
     if (!is_connected()) return -3;
@@ -287,14 +287,14 @@ int app_apply(const char *id, int opt, double value, int off) {
     return start_job(j);
 }
 
-int app_spawn(const char *id, const char *hash_hex) {
+int app_spawn(const char *id, const char *hash_hex, int opts) {
     int i = find_mod_index(id);
-    if (i < 0 || g_mods[i].type != MT_VSPAWN || !hash_hex) return -2;
+    if (i < 0 || (g_mods[i].type != MT_VSPAWN && g_mods[i].type != MT_PSPAWN) || !hash_hex || opts < 0 || opts > 31) return -2;
     Mod *m = &g_mods[i]; uint64_t h = parse_hex_u64(hash_hex); int v = -1;
     for (int k = 0; k < m->nveh; k++) if (m->veh[k].hash == h) v = k;   /* only models from the list can be asked for */
     if (v < 0) return -2;
     if (!is_connected()) return -3;
-    Job *j = calloc(1, sizeof *j); j->kind = 2; j->mod = i; j->opt = v;
+    Job *j = calloc(1, sizeof *j); j->kind = 2; j->mod = i; j->opt = v; j->value = opts;
     return start_job(j);
 }
 
@@ -352,11 +352,11 @@ char *app_vehicles_json(void) {   /* fixed after load: no lock needed */
     sb_puts(&b, "[");
     for (int i = 0; i < g_nmods; i++) {
         Mod *m = &g_mods[i];
-        if (m->type != MT_VSPAWN) continue;
+        if (m->type != MT_VSPAWN && m->type != MT_PSPAWN) continue;
         for (int k = 0; k < m->nveh; k++) {
             char h[20]; snprintf(h, sizeof h, "%016llX", (unsigned long long)m->veh[k].hash);
             sb_puts(&b, "{"); sb_kstr(&b, "card", m->id); sb_kstr(&b, "model", m->veh[k].model); sb_kstr(&b, "hash", h);
-            sb_kstr(&b, "display", m->veh[k].display ? m->veh[k].display : ""); sb_close(&b, '}'); sb_puts(&b, ",");
+            sb_kstr(&b, "display", m->veh[k].display ? m->veh[k].display : ""); sb_kstr(&b, "group", m->veh[k].group ? m->veh[k].group : ""); sb_close(&b, '}'); sb_puts(&b, ",");
         }
     }
     sb_close(&b, ']');
@@ -382,6 +382,7 @@ void app_init(const char *platform, const char *default_host) {
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
     load_def(asset_defs_extras, asset_defs_extras_end, "extras");
+    load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
     publish();
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

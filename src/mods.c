@@ -1,6 +1,7 @@
 /* Engine from GTA VI Live Mods v1.1 by 0x6162 (github.com/0xOthmanGTA/GTA6-Live-Mods), ported to POSIX.
  * Changes in this project: Win32 calls replaced through plat.h, the directory loader removed, definition files
- * can extend an already loaded pack ("extends"), and the vehicle spawner ("vspawn" card type, further down). */
+ * can extend an already loaded pack ("extends"), the vehicle spawner ("vspawn") and ped models ("pspawn") further
+ * down, and the FPS-overlay chain of the native hook is removed along with the Visual cards. */
 #include <math.h>
 /* mods.c — محرّك المودات
  *
@@ -32,6 +33,7 @@ void (*mods_log)(const char *fmt, ...) = nolog;
 static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
+static int ps_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
 static int vs_ensure_thunk(Mod *m, uint32_t pid);
 static int vs_call(Mod *m, uint32_t pid, uint64_t target, const uint64_t *a, int n, uint64_t *ret);
@@ -137,7 +139,6 @@ static int load_text(const char *t, const char *fn) {
         p->nh_got  = p->base + parse_hex_u64(json_str(nh, "got", "0"));
         p->nh_cave = p->base + parse_hex_u64(json_str(nh, "cave", "0"));
         p->nh_mb   = p->base + parse_hex_u64(json_str(nh, "mailbox", "0"));
-        p->nh_chain = json_str(nh, "chain", NULL) ? p->base + parse_hex_u64(json_str(nh, "chain", "0")) : 0;
         p->nh_shook = json_str(nh, "script_hook", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_hook", "0")) : 0;
         p->nh_scave = json_str(nh, "script_cave", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_cave", "0")) : 0;
     }
@@ -156,13 +157,13 @@ mods:;
             m->cat = json_str(j, "category", "Other");
             m->desc = json_str(j, "description", "");
             const char *ty = json_str(j, "type", "checkbox");
-            m->type = !strcmp(ty, "list") ? MT_LIST : !strcmp(ty, "value") ? MT_VALUE : !strcmp(ty, "invitem") ? MT_INVITEM : !strcmp(ty, "ncall") ? MT_NCALL : !strcmp(ty, "vspawn") ? MT_VSPAWN : !strcmp(ty, "checkbox") ? MT_CHECK : -1;
+            m->type = !strcmp(ty, "list") ? MT_LIST : !strcmp(ty, "value") ? MT_VALUE : !strcmp(ty, "invitem") ? MT_INVITEM : !strcmp(ty, "ncall") ? MT_NCALL : !strcmp(ty, "vspawn") ? MT_VSPAWN : !strcmp(ty, "pspawn") ? MT_PSPAWN : !strcmp(ty, "checkbox") ? MT_CHECK : -1;
             if (m->type < 0) { mods_log("! %s: unsupported type \"%s\" — skipped", m->name, ty); continue; }
             JNode *rq = json_get(j, "requires");
             if (rq && rq->t == J_ARR) for (int k = 0; k < rq->nk && k < 8; k++) if (rq->kids[k]->t == J_STR) m->req[m->nreq++] = rq->kids[k]->s;
             m->onionhen = json_get(j, "onionhen");
             m->exportsel = !(m->onionhen && m->onionhen->t == J_ARR && m->onionhen->nk == 0) && !(m->onionhen && m->onionhen->t == J_BOOL && !m->onionhen->b);
-            if (m->type == MT_VALUE || m->type == MT_INVITEM || m->type == MT_NCALL || m->type == MT_VSPAWN) m->exportsel = m->exportsel && m->onionhen != NULL;
+            if (m->type == MT_VALUE || m->type == MT_INVITEM || m->type == MT_NCALL || m->type == MT_VSPAWN || m->type == MT_PSPAWN) m->exportsel = m->exportsel && m->onionhen != NULL;
             m->canexport = m->exportsel;
             int bad = 0;
             if (m->type == MT_CHECK) bad = parse_mem(json_get(j, "memory"), &m->mem, &m->nmem) || m->nmem == 0;
@@ -203,6 +204,7 @@ mods:;
             }
             if (m->type == MT_NCALL) m->rkind = json_str(j, "read", NULL);
             if (m->type == MT_VSPAWN) bad = vs_parse(p, m, j);
+            if (m->type == MT_PSPAWN) bad = ps_parse(p, m, j);
             if (m->type == MT_INVITEM) {
                 m->iv_hook  = p->base + parse_hex_u64(json_str(j, "hook", "0"));
                 m->iv_table = p->base + parse_hex_u64(json_str(j, "item_table", "0"));
@@ -305,7 +307,7 @@ static int nc_ensure_hook(Pack *p, uint32_t pid) {
     uint64_t got = 0; unsigned char cur[NC_CAVE_LEN], want[NC_CAVE_LEN];
     if (rpc_read(pid, p->nh_got, &got, 8) != 0 || !got) { mods_log("  x hook: GOT slot not readable"); return -1; }
     if (rpc_read(pid, p->nh_cave, cur, NC_CAVE_LEN) != 0) { mods_log("  x hook: cave not readable"); return -1; }
-    if (got == p->nh_cave || (p->nh_chain && got == p->nh_chain)) {   /* chain = the FPS overlay runs first, then jumps to the cave */
+    if (got == p->nh_cave) {
         uint64_t orig; memcpy(&orig, cur + 75, 8); nc_build_cave(want, p->nh_mb, orig);
         if (memcmp(cur, want, NC_CAVE_LEN)) { mods_log("  x hook: GOT points at the cave but the cave bytes differ"); return -1; }
         return 0;
@@ -391,7 +393,7 @@ static uint32_t st_encB(const unsigned char *r, float v) { uint32_t fb; memcpy(&
 static uint32_t st_encE(const unsigned char *r, float v) { uint32_t fb; memcpy(&fb, &v, 4); uint32_t k = rr32(rdu(r, 0x18), 17); return rl32(rr32(~fb, (k & 0xF) + 4), 16) ^ k; }
 static float st_decD(const unsigned char *r) { uint32_t k = rr32(rdu(r, 0x20), 17); uint32_t x = ~rr32(rl32(rdu(r, 0x1C) ^ k, (k & 0xF) + 5), 16); float f; memcpy(&f, &x, 4); return f; }
 static uint32_t st_encA(const unsigned char *r, float v) { uint32_t fb; memcpy(&fb, &v, 4); uint32_t k = rr32(rdu(r, 8), 18); return rl32(rr32(~fb, (k & 0xF) + 2), 16) ^ k; }
-/* the original record words are kept INSIDE the game (unused bss after the FPS overlay font, nothing references
+/* the original record words are kept INSIDE the game (unused bss at the end of the image, nothing references
  * 0xEBC7F00..FFF): {u64 record address, u32 orig +0xC, u32 orig +0x14}. So "off" works after the tool was restarted,
  * and the game clears it when it closes. (v1 kept them in the tool and could not restore after a tool restart.) */
 #define ST_SAVE 0xEBC7FF0ULL
@@ -702,45 +704,45 @@ static void vs_report(Mod *m, uint32_t pid, uint64_t ped, uint32_t handle, uint3
     (void)ped;
 }
 
-static int vs_run(Mod *m, uint32_t pid, int idx) {
-    Pack *p = m->pack; uint64_t scr = p->nh_mb + VS_SCRATCH;
-    if (idx < 0 || idx >= m->nveh) return -1;
-    if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
-    VehModel *vm = &m->veh[idx];
-    int rc = -1;
-    m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
-    vs_phase(m, VS_PREPARING);
-    mods_log("  vehicle: %s", vm->display ? vm->display : vm->model);
+/* Steps 1-5 of the model load, shared by the vehicle spawner (sm == m) and the ped card (sm = the spawner card,
+ * which holds the streaming addresses; m = the card that shows progress and gets the result).
+ * Returns  1 = model loaded      (a request is live: the caller must call vs_finish)
+ *          0 = timed out         (m->vs_result set; a request is live: call vs_finish)
+ *         -1 = broke off after the request was made (m->vs_result set; call vs_finish)
+ *         -2 = stopped before any request was made  (m->vs_result set; nothing to release) */
+static int vs_load(Mod *sm, Mod *m, uint32_t pid, uint64_t hash, uint64_t *ped_out, uint32_t *handle_out) {
+    Pack *p = sm->pack; uint64_t scr = p->nh_mb + VS_SCRATCH;
 
     /* 1. the same checks Basic Menu makes before it touches anything: its cheat table entries, and a player ped */
     uint64_t tab[16], ped = 0; uint32_t handle = 0;
-    if (rpc_read(pid, m->vs_cheat_table, tab, sizeof tab) != 0) { mods_log("  x cheat table not readable"); vs_fail(m, VS_BUILD_MISMATCH); goto done; }
-    for (int i = 0; i < m->vs_ncheck; i++) if (tab[m->vs_check[i].index] != m->vs_check[i].fn) { mods_log("  x cheat table mismatch: not the supported game build"); vs_fail(m, VS_BUILD_MISMATCH); goto done; }
-    if (rpc_read(pid, m->vs_player, &ped, 8) != 0 || !ped || rpc_read(pid, ped + 0x9C, &handle, 4) != 0) { mods_log("  - no player yet: load into story mode first"); vs_fail(m, VS_NOT_IN_GAME); goto done; }
+    if (rpc_read(pid, sm->vs_cheat_table, tab, sizeof tab) != 0) { mods_log("  x cheat table not readable"); m->vs_result = VS_BUILD_MISMATCH; return -2; }
+    for (int i = 0; i < sm->vs_ncheck; i++) if (tab[sm->vs_check[i].index] != sm->vs_check[i].fn) { mods_log("  x cheat table mismatch: not the supported game build"); m->vs_result = VS_BUILD_MISMATCH; return -2; }
+    if (rpc_read(pid, sm->vs_player, &ped, 8) != 0 || !ped || rpc_read(pid, ped + 0x9C, &handle, 4) != 0) { mods_log("  - no player yet: load into story mode first"); m->vs_result = VS_NOT_IN_GAME; return -2; }
+    *ped_out = ped; *handle_out = handle;
 
     /* 2. model hash -> model id */
-    uint32_t model = 0; int lk = vs_lookup(m, pid, vm->hash, &model);
-    if (!rpc_connected()) { vs_fail(m, VS_ERROR); goto done; }
-    if (lk != 0) { mods_log(lk > 0 ? "  x the game does not know this model" : "  x model table not readable"); vs_fail(m, lk > 0 ? VS_UNKNOWN_MODEL : VS_ERROR); goto done; }
+    uint32_t model = 0; int lk = vs_lookup(sm, pid, hash, &model);
+    if (!rpc_connected()) { m->vs_result = VS_ERROR; return -2; }
+    if (lk != 0) { mods_log(lk > 0 ? "  x the game does not know this model" : "  x model table not readable"); m->vs_result = lk > 0 ? VS_UNKNOWN_MODEL : VS_ERROR; return -2; }
 
     /* 3. hook + stub, then a request left over from a spawn that was cut off */
-    if (nc_ensure_hook(p, pid) != 0 || vs_ensure_thunk(m, pid) != 0) { vs_fail(m, VS_ERROR); goto done; }
+    if (nc_ensure_hook(p, pid) != 0 || vs_ensure_thunk(sm, pid) != 0) { m->vs_result = VS_ERROR; return -2; }
     struct { uint64_t req, model; unsigned char aux[16]; uint64_t hash; uint32_t magic, pad; } s;
-    if (rpc_read(pid, scr, &s, sizeof s) != 0) { vs_fail(m, VS_ERROR); goto done; }
+    if (rpc_read(pid, scr, &s, sizeof s) != 0) { m->vs_result = VS_ERROR; return -2; }
     if (s.magic == VS_MAGIC && (s.req & 0x3FFF)) {
         mods_log("  releasing a request left by an interrupted spawn");
-        if (vs_release(m, pid, scr) != 0) { vs_fail(m, rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR); goto done; }
+        if (vs_release(sm, pid, scr) != 0) { m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR; return -2; }
     }
 
     /* 4. request the model */
-    memset(&s, 0, sizeof s); s.model = model; s.hash = vm->hash; s.magic = VS_MAGIC;
-    if (rpc_write_verified(pid, scr, &s, sizeof s) != 0) { mods_log("  x could not prepare the request"); vs_fail(m, VS_ERROR); goto done; }
+    memset(&s, 0, sizeof s); s.model = model; s.hash = hash; s.magic = VS_MAGIC;
+    if (rpc_write_verified(pid, scr, &s, sizeof s) != 0) { mods_log("  x could not prepare the request"); m->vs_result = VS_ERROR; return -2; }
     vs_phase(m, VS_LOADING);
     {
-        uint64_t a[8] = { scr, scr + 8, m->vs_ctx, 0, 9, 1, 0, scr + 0x10 };
-        if (vs_call(m, pid, m->vs_request, a, 8, NULL) != 0) {
+        uint64_t a[8] = { scr, scr + 8, sm->vs_ctx, 0, 9, 1, 0, scr + 0x10 };
+        if (vs_call(sm, pid, sm->vs_request, a, 8, NULL) != 0) {
             unsigned char z[VS_SCR_LEN] = {0}; rpc_write_raw(pid, scr, z, sizeof z);   /* the request never ran: nothing to release */
-            vs_fail(m, rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR); goto done;
+            m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR; return -2;
         }
     }
 
@@ -750,8 +752,8 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
         uint16_t req = 0; uint64_t a[1] = { scr }, ra = 0, rb = 0;
         if (rpc_read(pid, scr, &req, 2) != 0) { broken = 1; break; }
         if (req & 0x3FFF) {
-            if (vs_call(m, pid, m->vs_ready_a, a, 1, &ra) != 0) { broken = 1; break; }
-            if ((ra & 0xFF) && vs_call(m, pid, m->vs_ready_b, a, 1, &rb) != 0) { broken = 1; break; }
+            if (vs_call(sm, pid, sm->vs_ready_a, a, 1, &ra) != 0) { broken = 1; break; }
+            if ((ra & 0xFF) && vs_call(sm, pid, sm->vs_ready_b, a, 1, &rb) != 0) { broken = 1; break; }
             if ((ra & 0xFF) && (rb & 0xFF)) { loaded = 1; break; }
         }
         m->vs_ms = GetTickCount() - t0; mods_progress(m);
@@ -759,11 +761,34 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
         Sleep(100);
     }
     m->vs_ms = GetTickCount() - t0;
+    if (loaded) return 1;
+    if (broken) { m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR; return -1; }
+    mods_log("  x the model did not load within %d ms", m->vs_timeout);
+    m->vs_result = VS_TIMEOUT;
+    return 0;
+}
+
+/* always release: after a spawn, after a timeout, and after an error if the game still answers */
+static void vs_finish(Mod *sm, Mod *m, uint32_t pid) {
+    vs_phase(m, VS_RELEASING);
+    if (rpc_connected()) vs_release(sm, pid, sm->pack->nh_mb + VS_SCRATCH);
+}
+
+static int vs_run(Mod *m, uint32_t pid, int idx) {
+    if (idx < 0 || idx >= m->nveh) return -1;
+    if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
+    VehModel *vm = &m->veh[idx];
+    int rc = -1; uint64_t ped = 0; uint32_t handle = 0;
+    m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
+    vs_phase(m, VS_PREPARING);
+    mods_log("  vehicle: %s", vm->display ? vm->display : vm->model);
+
+    int ld = vs_load(m, m, pid, vm->hash, &ped, &handle);
 
     /* 6. spawn */
-    if (loaded) {
+    if (ld == 1) {
         vs_phase(m, VS_SPAWNING);
-        uint32_t none = VS_NO_HANDLE, now = VS_NO_HANDLE; uint64_t a[1] = { vm->hash };
+        uint32_t none = VS_NO_HANDLE, now = VS_NO_HANDLE; uint64_t a[1] = { vm->hash }; int broken = 0;
         if (rpc_write_verified(pid, m->vs_lastveh, &none, 4) != 0) { mods_log("  x could not reset the last cheat vehicle"); broken = 1; }   /* keeps the previous vehicle */
         else if (vs_call(m, pid, m->vs_spawn, a, 1, NULL) != 0) broken = 1;
         else {
@@ -773,16 +798,110 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
             rc = 0;
             vs_report(m, pid, ped, handle, now);
         }
-    } else if (!broken) {
-        mods_log("  x the model did not load within %d ms", m->vs_timeout);
-        m->vs_result = VS_TIMEOUT;
+        if (broken) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
     }
-    if (broken && rc != 0) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
+    if (ld >= -1) vs_finish(m, m, pid);   /* 7. release */
+    vs_phase(m, VS_IDLE);
+    __sync_lock_release(&vs_active);
+    return rc;
+}
 
-    /* 7. always release: after a spawn, after a timeout, and after an error if the game still answers */
-    vs_phase(m, VS_RELEASING);
-    if (rpc_connected()) vs_release(m, pid, scr);
-done:
+/* ---------- pspawn: ped models (EXPERIMENTAL) ----------
+ * Creates a ped (person or animal) next to the player, and optionally makes it the player.
+ * The model is loaded exactly like a vehicle model (vs_load above; that sequence is known to work on a console).
+ * Then, with natives from XeMo's GTA VI native DB:
+ *   PLAYER_PED_ID, GET_ENTITY_COORDS(ped, 1)                      pad thread, both marked confirmed
+ *   CREATE_PED(model hash, Vector3 pos, float heading, p3)        script thread, marked likely; p3 unknown
+ *   CHANGE_PLAYER_PED(0, new ped, p2, p3, p4)                     script thread, marked confirmed; flags unknown
+ * and the model request is released. A Vector3 is 16 bytes in two slots. The position is the player's, moved
+ * 1.5 m along x, but only if the two slots GET_ENTITY_COORDS returned decode as four packed floats that look
+ * like a map position. Otherwise nothing is created: an unknown layout must not be passed on as a position.
+ * opts: bit 0 = become this ped, bit 1 = CREATE_PED p3, bits 2..4 = CHANGE_PLAYER_PED p2, p3, p4. */
+static int ps_parse(Pack *p, Mod *m, JNode *j) {
+    if (!p->has_nh || !p->nh_shook || !p->nh_scave) { mods_log("! %s: pspawn needs nativehook with script_hook/script_cave", m->name); return 1; }
+    static const char *keys[] = { "native_player_ped_id", "native_get_entity_coords", "native_create_ped", "native_change_player_ped" };
+    uint64_t *dst[] = { &m->vs_n_ped_id, &m->vs_n_coords, &m->ps_n_create, &m->ps_n_change };
+    for (int i = 0; i < 4; i++) {
+        uint64_t v = parse_hex_u64(json_str(j, keys[i], "0"));
+        if (!v) { mods_log("! %s: pspawn needs \"%s\"", m->name, keys[i]); return 1; }
+        *dst[i] = p->base + v;
+    }
+    m->vs_timeout = (int)json_num(j, "timeout_ms", 6000);
+    if (m->vs_timeout < 500 || m->vs_timeout > 60000) return 1;
+    JNode *vl = json_get(j, "peds");
+    if (!vl || vl->t != J_ARR || !vl->nk) { mods_log("! %s: pspawn needs a peds list", m->name); return 1; }
+    m->veh = calloc(vl->nk, sizeof(VehModel));
+    for (int i = 0; i < vl->nk; i++) {
+        VehModel *v = &m->veh[m->nveh];
+        v->model = json_str(vl->kids[i], "model", NULL);
+        v->display = json_str(vl->kids[i], "display", NULL);
+        v->group = json_str(vl->kids[i], "group", NULL);
+        v->hash = parse_hex_u64(json_str(vl->kids[i], "hash", "0"));
+        if (!v->model || !v->hash) { mods_log("! %s: ped %d needs model and hash", m->name, i); return 1; }
+        m->nveh++;
+    }
+    m->vs_sel = -1;
+    return 0;
+}
+
+static int ps_plausible(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
+
+static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
+    Pack *p = m->pack; Mod *sm = NULL;
+    int become = opts & 1, p3 = (opts >> 1) & 1, f2 = (opts >> 2) & 1, f3 = (opts >> 3) & 1, f4 = (opts >> 4) & 1;
+    if (idx < 0 || idx >= m->nveh) return -1;
+    for (int q = 0; q < g_nmods; q++) if (g_mods[q].pack == p && g_mods[q].type == MT_VSPAWN) sm = &g_mods[q];
+    if (!sm) { mods_log("  x ped models need the vehicle spawner definitions"); return vs_fail(m, VS_ERROR); }
+    if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
+    VehModel *vm = &m->veh[idx];
+    int rc = -1; uint64_t ped = 0; uint32_t handle = 0;
+    m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
+    vs_phase(m, VS_PREPARING);
+    mods_log("  model: %s (%s; create p3=%d%s)", vm->display ? vm->display : vm->model, become ? "become" : "spawn", p3, become ? (f2 ? (f3 ? (f4 ? ", switch 1 1 1" : ", switch 1 1 0") : (f4 ? ", switch 1 0 1" : ", switch 1 0 0")) : (f3 ? (f4 ? ", switch 0 1 1" : ", switch 0 1 0") : (f4 ? ", switch 0 0 1" : ", switch 0 0 0"))) : "");
+
+    int ld = vs_load(sm, m, pid, vm->hash, &ped, &handle);
+    if (ld == 1) {
+        vs_phase(m, VS_SPAWNING);
+        uint64_t none[1] = {0}, ref[4] = {0}, pos[4] = {0}, ent[4] = {0}, sw[4] = {0}; float f[4]; int broken = 0;
+        /* every call in here is sent with keep_tail: the model request lives in the mailbox scratch slots */
+        if (nc_call(p, pid, m->vs_n_ped_id, none, 0, 2, ref, 1, 1) != 0) broken = 1;
+        else {
+            uint64_t a[3] = { ref[0], ref[1], 1 };
+            if (nc_call(p, pid, m->vs_n_coords, a, 3, 3, pos, 1, 1) != 0) broken = 1;
+        }
+        if (!broken) {
+            memcpy(f, pos, 16);
+            mods_log("  info: ped ref %016llX %016llX, coords raw %016llX %016llX %016llX (as floats %.2f %.2f %.2f %.2f)",
+                     (unsigned long long)ref[0], (unsigned long long)ref[1], (unsigned long long)pos[0], (unsigned long long)pos[1], (unsigned long long)pos[2], f[0], f[1], f[2], f[3]);
+            int looks_ok = (ref[0] || ref[1]) && pos[2] == 0 && ps_plausible(f[0]) && ps_plausible(f[1]) && ps_plausible(f[2]) &&
+                           (f[0] > 0.01f || f[0] < -0.01f || f[1] > 0.01f || f[1] < -0.01f);
+            if (!looks_ok) {
+                mods_log("  x the player position did not come back in the expected format: nothing created");
+                m->vs_result = VS_ERROR;
+            } else if (nc_ensure_script_hook(p, pid) != 0) {
+                m->vs_result = VS_ERROR;
+            } else {
+                uint64_t ps[2]; f[0] += 1.5f; memcpy(ps, f, 16);
+                uint64_t c[5] = { vm->hash, ps[0], ps[1], 0 /* heading 0.0f */, (uint64_t)p3 };
+                if (nc_call(p, pid, m->ps_n_create, c, 5, 2, ent, 5, 1) != 0) broken = 1;
+                else if (!ent[0] && !ent[1]) {
+                    mods_log("  ? the create call ran but returned no ped");
+                    m->vs_result = VS_OK_UNCONFIRMED; rc = 0;
+                } else {
+                    mods_log("  ✓ ped created after %u ms (ref %016llX %016llX)", m->vs_ms, (unsigned long long)ent[0], (unsigned long long)ent[1]);
+                    m->vs_result = VS_OK; rc = 0;
+                    if (become) {
+                        uint64_t s[6] = { 0, ent[0], ent[1], (uint64_t)f2, (uint64_t)f3, (uint64_t)f4 };
+                        if (nc_call(p, pid, m->ps_n_change, s, 6, 1, sw, 5, 1) != 0) { broken = 1; rc = -1; }
+                        else if (!(sw[0] & 0xFF)) { mods_log("  ? the switch call returned 0: you may still be the old character"); m->vs_result = VS_OK_UNCONFIRMED; }
+                        else mods_log("  ✓ switch call returned 1");
+                    }
+                }
+            }
+        }
+        if (broken) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
+    }
+    if (ld >= -1) vs_finish(sm, m, pid);
     vs_phase(m, VS_IDLE);
     __sync_lock_release(&vs_active);
     return rc;
@@ -879,7 +998,7 @@ void mod_refresh(Mod *m, uint32_t pid) {
         if (m->iv_inst && iv_valid(m, pid, m->iv_inst) && rpc_read(pid, m->iv_inst + 0x18, &q, 8) == 0) { m->curval = (double)(int64_t)q; m->status = ST_ON; }
         else { m->iv_inst = 0; m->status = ST_NA; }
         break; }
-    case MT_VSPAWN: m->status = ST_NA; break;   /* the result of the last spawn is in vs_result */
+    case MT_VSPAWN: case MT_PSPAWN: m->status = ST_NA; break;   /* the result of the last spawn is in vs_result */
     case MT_NCALL:   /* most calls have no readable state; "read" names a read-only probe */
         m->status = ST_NA; m->rtext[0] = 0;
         if (m->rkind && !strcmp(m->rkind, "clock")) m->status = clock_state(pid, m->rtext, sizeof m->rtext);
@@ -925,7 +1044,7 @@ static int ensure_reqs(Mod *m, uint32_t pid, int depth) {
         Mod *r = find_mod(m->pack, m->req[i]);
         if (!r) { mods_log("  ! requirement \"%s\" not found", m->req[i]); return -1; }
         mod_refresh(r, pid);
-        if (r->status == ST_ON && (r->type != MT_LIST || r->curopt == 0)) continue;   /* a list requirement means its first option (e.g. the FPS counter "On") */
+        if (r->status == ST_ON && (r->type != MT_LIST || r->curopt == 0)) continue;   /* a list requirement means its first option */
         if (depth > 4) return -1;
         mods_log("  → enabling requirement: %s", r->name);
         if (mod_apply(r, pid, 0, 0) != 0) return -1;
@@ -964,26 +1083,6 @@ static int unhook_entries(Pack *p, MemE *m, int n, uint32_t pid, int only_if_on)
     return 0;
 }
 
-/* Never rewrite code that is running: if the GOT slot points at the chained code (FPS overlay) and this option is
- * about to write different bytes over it, point the GOT back at the cave first. The option's "after" entries put
- * it back once the new code is written and verified. */
-static int chain_guard(Pack *p, MemE *e, int n, uint32_t pid) {
-    if (!p->nh_chain) return 0;
-    uint64_t got = 0;
-    if (rpc_read(pid, p->nh_got, &got, 8) != 0 || got != p->nh_chain) return 0;
-    for (int i = 0; i < n; i++) {
-        uint64_t a = p->base + e[i].off;
-        if (a > p->nh_chain || a + e[i].lon <= p->nh_chain) continue;
-        unsigned char *cur = malloc(e[i].lon); int same = cur && rpc_read(pid, a, cur, e[i].lon) == 0 && !memcmp(cur, e[i].on, e[i].lon); free(cur);
-        if (same) continue;
-        mods_log("  chained code is running and will change: unhooking it first");
-        if (rpc_write_verified(pid, p->nh_got, &p->nh_cave, 8) != 0) { mods_log("  x could not unhook"); return -1; }
-        Sleep(200);
-        return 0;
-    }
-    return 0;
-}
-
 int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
     if (!rpc_connected() || !pid) { mods_log("Not connected."); return -1; }
     if (m->pack->verified < 0) { mods_log("✗ %s: game version does not match %s (v%s) — blocked", m->name, m->pack->file, m->pack->version); return -1; }
@@ -1003,10 +1102,9 @@ int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
     case MT_LIST:
         if (opt < 0 || opt >= m->nopt) return -1;
         mods_log("  option: %s", m->opt[opt].name);
-        if (chain_guard(m->pack, m->opt[opt].mem, m->opt[opt].nmem, pid) != 0) return -1;
         r = write_entries(m->pack, m->opt[opt].mem, m->opt[opt].nmem, pid);
-        if (r == 0 && m->opt[opt].nns) r = nc_run(m, pid, opt, value);   /* e.g. 120 FPS: also ask VideoOut for the 120Hz mode */
-        if (r == 0 && m->opt[opt].nafter) r = write_entries(m->pack, m->opt[opt].after, m->opt[opt].nafter, pid);   /* e.g. FPS counter: hook the GOT only after the cave exists */
+        if (r == 0 && m->opt[opt].nns) r = nc_run(m, pid, opt, value);   /* list options may run steps after their memory writes */
+        if (r == 0 && m->opt[opt].nafter) r = write_entries(m->pack, m->opt[opt].after, m->opt[opt].nafter, pid);   /* memory written only after the steps succeeded */
         break;
     case MT_VALUE: {
         if (value < m->vmin) value = m->vmin;
@@ -1027,6 +1125,9 @@ int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
         break;
     case MT_VSPAWN:
         r = vs_run(m, pid, opt);
+        break;
+    case MT_PSPAWN:
+        r = ps_run(m, pid, opt, (int)value);   /* value carries the option bits, see ps_run */
         break;
     case MT_INVITEM: {
         if (value < m->vmin) value = m->vmin;

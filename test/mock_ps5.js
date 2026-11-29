@@ -20,12 +20,22 @@ const A = {
   spawn: BASE + 0x5378380n, request: BASE + 0x1908520n, readyA: BASE + 0x693730n, readyB: BASE + 0x685DF0n,
   release: BASE + 0x6B9DA0n, streamCtx: BASE + 0xCC64B30n, archetypes: BASE + 0xE561800n,
   lastVeh: BASE + 0xA753E4Cn, playerPed: BASE + 0xDCDBCB0n, cheatTable: BASE + 0x9ECE1D0n,
-  setWanted: BASE + 0x53ACD60n, nPlayerPedId: BASE + 0x6C7C1D0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
+  setWanted: BASE + 0x53ACD60n, nPlayerPedId: BASE + 0x6C7C1D0n, scriptCave: BASE + 0x8F6BD00n,
+  nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
 const PED = HEAP + 0x1000n;
 const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
+const PLAYER_POS = [-1234.5, 678.25, 12.0];
+const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
+
+// the script-thread cave Live Mods writes: the pad cave with cmp/cmpxchg on 5, the displaced bytes, jmp back
+function scriptCaveBytes(mb, back) {
+  const c = Buffer.alloc(91); caveBytes(mb, 0n).copy(c, 0, 0, 73); c[12] = 5; c[32] = 5;
+  SC_ORIG.copy(c, 73); c[79] = 0x48; c[80] = 0xB8; c.writeBigUInt64LE(back, 81); c[89] = 0xFF; c[90] = 0xE0;
+  return c;
+}
 
 function caveBytes(mb, orig) {
   const t = Buffer.from([
@@ -50,6 +60,10 @@ class MockPs5 {
     this.recordHandle = true;   // SpawnVehicle stores the new handle in LastCheatVeh
     this.requests = new Map();  // live streaming requests: index -> {model, t0}
     this.nextReq = 1;
+    this.peds = [];             // peds created: {hash, pos, p3}
+    this.switched = [];         // CHANGE_PLAYER_PED calls: {ent, flags}
+    this.coordsFormat = 'packed'; // 'packed' = 4 floats in 16 bytes; 'slots' = one float per 8-byte slot
+    this.scriptsRunning = true; // some script calls PLAYER_PED_ID every frame
     this.spawned = [];          // model hashes spawned (hex)
     this.calls = [];            // every function the "game" was asked to run
     this.errors = [];           // things the real game would not survive
@@ -94,6 +108,7 @@ class MockPs5 {
       for (const set of sets) for (const e of set) if (e.off && !e.init) this.write(BASE + BigInt('0x' + e.offset), Buffer.from(e.off, 'hex'));
     }
     this.w64(A.got, REAL_PAD_READ);
+    this.write(A.nPlayerPedId, SC_ORIG);
     const cheats = [0, 0, 0x53775C0n, 0x5377AC0n, 0x5377D50n, 0, 0x53780C0n];
     cheats.forEach((v, i) => this.w64(A.cheatTable + BigInt(i * 8), v ? BASE + BigInt(v) + (o.badCheatTable ? 0x10n : 0n) : 0n));
     if (!o.noPlayer) { this.w64(A.playerPed, PED); this.w32(PED + 0x9Cn, PED_HANDLE); }
@@ -136,11 +151,30 @@ class MockPs5 {
   // ---- the game thread: one pad read per frame ----
   frame() {
     if (this.paused) return;
+    this.scriptFrame();
     const got = this.u64(A.got);
     if (got === REAL_PAD_READ) return;
     if (got !== A.cave) { this.errors.push(`GOT slot points at 0x${got.toString(16)}`); return; }
     if (!this.read(A.cave, 85).equals(caveBytes(A.mailbox, REAL_PAD_READ))) { this.errors.push('GOT points at the cave but the cave bytes are wrong'); return; }
     if (this.u32(A.mailbox) !== 1) return;
+    this.thread = 'pad';
+    this.service();
+  }
+
+  // the script thread: a script calls PLAYER_PED_ID; if its first bytes jump to the script cave, flag 5 is serviced
+  scriptFrame() {
+    if (!this.scriptsRunning) return;
+    const site = this.read(A.nPlayerPedId, 6);
+    if (site.equals(SC_ORIG)) return;
+    const rel = site.readInt32LE(1);
+    if (site[0] !== 0xE9 || A.nPlayerPedId + 5n + BigInt(rel) !== A.scriptCave) { this.errors.push('PLAYER_PED_ID handler start is corrupted'); return; }
+    if (!this.read(A.scriptCave, 91).equals(scriptCaveBytes(A.mailbox, A.nPlayerPedId + 6n))) { this.errors.push('script hook jumps to a cave with wrong bytes'); return; }
+    if (this.u32(A.mailbox) !== 5) return;
+    this.thread = 'script';
+    this.service();
+  }
+
+  service() {
     this.w32(A.mailbox, 3);
     const fn = this.u64(A.mailbox + 8n);
     const argsPtr = this.u64(A.mailbox + 0x10n), retPtr = this.u64(A.mailbox + 0x18n);
@@ -155,8 +189,29 @@ class MockPs5 {
       if (!this.read(A.thunk, THUNK.length).equals(THUNK)) { this.errors.push('call stub invoked but its bytes are wrong'); return [0n]; }
       return [this.cfunc(args[0], args.slice(1, 9))];
     }
-    this.calls.push({ fn: 'native', addr: fn, args: args.slice(0, 8) });
+    this.calls.push({ fn: 'native', addr: fn, args: args.slice(0, 8), thread: this.thread });
     if (fn === A.nPlayerPedId) return [BigInt(PED_HANDLE), 0n];
+    if (fn === A.nGetCoords) {
+      if (args[0] !== BigInt(PED_HANDLE)) this.errors.push('GET_ENTITY_COORDS: not the player ref');
+      const b = Buffer.alloc(24);
+      if (this.coordsFormat === 'packed') PLAYER_POS.forEach((v, i) => b.writeFloatLE(v, i * 4)); else PLAYER_POS.forEach((v, i) => b.writeFloatLE(v, i * 8));
+      return [b.readBigUInt64LE(0), b.readBigUInt64LE(8), b.readBigUInt64LE(16)];
+    }
+    if (fn === A.nCreatePed) {
+      const hash = args[0].toString(16).toUpperCase().padStart(16, '0');
+      const pb = Buffer.alloc(16); pb.writeBigUInt64LE(args[1], 0); pb.writeBigUInt64LE(args[2], 8);
+      const pos = [pb.readFloatLE(0), pb.readFloatLE(4), pb.readFloatLE(8)];
+      if (this.thread !== 'script') this.errors.push('CREATE_PED called from the pad thread (crashes the real game)');
+      const model = this.models.get(hash);
+      if (model === undefined || ![...this.requests.values()].some((r) => r.model === model && Date.now() - r.t0 >= this.loadMs)) this.errors.push(`CREATE_PED before the model was loaded (${hash})`);
+      this.peds.push({ hash, pos, heading: args[3], p3: args[4] });
+      return this.createFails ? [0n, 0n] : [BigInt(0x60100 + this.peds.length), 0n];
+    }
+    if (fn === A.nChangePlayerPed) {
+      if (this.thread !== 'script') this.errors.push('CHANGE_PLAYER_PED called from the pad thread');
+      this.switched.push({ player: args[0], ent: args[1], flags: args.slice(3, 6) });
+      return [0xAB00n | 1n];
+    }
     if (fn === A.nSetClockTime) { this.write(A.clock, Buffer.from(new Uint32Array([Number(args[0]), Number(args[1]), Number(args[2])]).buffer)); return []; }
     return [0n];
   }
@@ -264,4 +319,4 @@ class MockPs5 {
   }
 }
 
-module.exports = { MockPs5, A, BASE, THUNK, PED_HANDLE };
+module.exports = { MockPs5, A, BASE, THUNK, PED_HANDLE, PLAYER_POS };

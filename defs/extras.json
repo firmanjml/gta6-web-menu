@@ -1,5 +1,5 @@
 {
- "_about": "Changes to cards from the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which stay unmodified. An entry with \"extend\" is not a card of its own: its options are appended to the card with that id, or, with \"replaces\", take over the steps of the option with that name. A step with \"cfunc\" calls an ordinary game function through the vehicle spawner's call stub (offsets from XeMo's Basic Menu, src/Offsets.h).",
+ "_about": "Changes to cards from the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which this file does not touch. An entry with \"extend\" is not a card of its own: its options are appended to the card with that id, or, with \"replaces\", take over the steps of the option with that name. A step with \"cfunc\" calls an ordinary game function through the vehicle spawner's call stub (offsets from XeMo's Basic Menu, src/Offsets.h).",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "mods": [

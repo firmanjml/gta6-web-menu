@@ -64,7 +64,17 @@ The spawn needs three things that have no such handler:
 - **The release.** No release native is named in the DB. Basic Menu calls the internal `StreamRelease(u16*)`.
 - **The request and ready checks**, as Basic Menu does them: ordinary functions, `StreamRequest` with 8 arguments (two on the stack).
 
-What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods already does this for one fixed function (the 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods does the same for one fixed function (its 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+
+## Experimental: ped models
+
+**Experimental → Ped models** creates a person or animal next to you, or switches you to that model (Lucia, Jason, Mandy and 607 others, searchable). **Nothing here has run on a console. These calls can crash the game. Save first.**
+
+- The model is loaded with the same sequence as vehicles, which is known to work on a console, and is released afterwards.
+- The ped is created with the `CREATE_PED` native (marked "likely" in the native DB) on the script thread, 1.5 m from the player. **Become this model** then calls `CHANGE_PLAYER_PED` (marked "confirmed").
+- Two things are not known, so the menu lets you choose them: the last argument of the create call (**Create flag**, 0 or 1) and the three flags of the switch call (**Switch flags**, eight combinations). If one setting does nothing, try the next.
+- If the player position does not come back in the expected format, nothing is created.
+- After each try the Log has an `info:` line and the result. Please include them when reporting what happened.
 
 ## Known issues
 
@@ -74,7 +84,9 @@ What had to change: one more code stub. It is 55 bytes, sits in the same zero pa
 
 ## Options from Live Mods
 
-Frame rate (30 / 60 / 120 + FPS counter), cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6), fix vehicle, vehicle invincible, engine, weather, no vignette, no depth of field, no lens flare. They behave as in Live Mods v1.1; see its README.
+Cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6), fix vehicle, vehicle invincible, engine, weather. They behave as in Live Mods v1.1; see its README.
+
+Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of field, no lens flare) are not included.
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
@@ -116,14 +128,16 @@ make test                                            # needs Node.js 20+
 | `src/mods.c` | Mod engine from Live Mods v1.1, ported to POSIX, plus the vehicle spawner (`vspawn`) |
 | `src/ps5rpc.c` | ps5debug client from Live Mods, ported to BSD sockets |
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
-| `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions (unchanged) |
+| `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
+| `defs/ped_spawner.json` | Experimental ped card: natives and 610 model names from the native DB |
+| `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `test/` | Simulated console, end-to-end tests, call-stub test |
 
 ## What was tested
 
-`make test` runs 23 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 28 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
 - The call stub's exact bytes are executed natively on x86-64 (same calling convention as the PS5): all 8 arguments arrive, the stack is aligned, the return value is stored.
 - Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
@@ -131,7 +145,8 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- All 254 model hashes recompute from their names.
+- Experimental ped models: create and switch calls run on the script thread with the chosen flags; an unreadable position or a failed create stops safely; the model request is always released.
+- All 254 vehicle and 610 ped model hashes recompute from their names.
 
 Not tested by me: anything on a real PS5. Reported from one console: the payload, the page and the vehicle spawn work on firmware 10.x. Still unreported: the cash/stash breakpoint on the console and most other options.
 
@@ -153,12 +168,11 @@ If step 4 crashes the game, the cause is most likely the call stub's location or
 
 This project is built on other people's work:
 
-- **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and every card definition except the spawner come from Live Mods v1.1.
-- **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) (also at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu. Vehicle display names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
-- **ZiZc3**: [VI-Patch](https://github.com/ZiZc3/VI-Patch) (no vignette, no depth of field, no lens flare, frame-time floor), through Live Mods.
+- **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and the card definitions other than the spawner, ped and extras files come from Live Mods v1.1.
+- **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) (also at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu. Vehicle display names, ped model names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
+- **ZiZc3**: [VI-Patch](https://github.com/ZiZc3/VI-Patch), whose approach of running code inside script native handlers Live Mods' script-thread hook follows.
 - The **ps4debug / ps5debug / ps5debug-NG** authors, for the debugger payload and its protocol documentation. ps5debug-NG is a separate payload and is not included here.
 - **John Törnblom** and contributors: ps5-payload-sdk, used to build the payload.
-- **Daniel Hepper**: font8x8 (public domain), used by Live Mods' FPS counter.
 
 ## License
 

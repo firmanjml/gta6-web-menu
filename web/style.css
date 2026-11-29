@@ -122,7 +122,11 @@ p, h1, h2 { margin: 0; }
 
 /* footer */
 .foot { flex: none; background: #000; border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
-.desc { min-height: 2.7em; font-size: .9rem; color: var(--text); }
+.desc { min-height: 2.7em; font-size: .88rem; color: var(--dim); }
+.result { font-size: .92rem; font-weight: 600; color: var(--text); }
+.result.ok { color: var(--on); }
+.result.warn { color: var(--warn); }
+.result.bad { color: var(--off); }
 .desc.warn { color: var(--warn); }
 .desc.ok { color: var(--on); }
 .desc.bad { color: var(--off); }

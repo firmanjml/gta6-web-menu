@@ -8,13 +8,16 @@ const { spawn } = require('node:child_process');
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MockPs5, A, THUNK } = require('./mock_ps5.js');
+const { MockPs5, A, THUNK, PLAYER_POS } = require('./mock_ps5.js');
 
 const BIN = path.join(__dirname, '..', 'dist', 'gta6-web-menu');
 const SPAWNER = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'vehicle_spawner.json'), 'utf8')).mods[0];
 const hashOf = (model) => SPAWNER.vehicles.find((v) => v.model === model).hash;
 const H = { heli: hashOf('annihilator'), boat: hashOf('jetmax'), bike: hashOf('sanchez'), bus: hashOf('airbus'), amb: hashOf('ambulance') };
-const MODELS = [{ hash: H.heli, where: 'main' }, { hash: H.boat, where: 'alt' }, { hash: H.bike, where: 'main' }, { hash: H.bus, where: 'excluded' }];
+const PEDS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'ped_spawner.json'), 'utf8')).mods[0];
+const pedHash = (model) => PEDS.peds.find((v) => v.model === model).hash;
+const P = { lucia: pedHash('player_story000_00'), mandy: pedHash('cs_mandy'), dog: pedHash('crm_dog_boxer_m_00'), cat: pedHash('crm_cat_feral_m_00') };
+const MODELS = [{ hash: P.lucia, where: 'main' }, { hash: P.mandy, where: 'alt' }, { hash: P.dog, where: 'main' }, { hash: H.heli, where: 'main' }, { hash: H.boat, where: 'alt' }, { hash: H.bike, where: 'main' }, { hash: H.bus, where: 'excluded' }];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const live = new Set();
 after(async () => { for (const x of live) await x.stop(); });
@@ -39,6 +42,7 @@ async function rig(opts = {}, existingMock = null) {
     idle: async (timeout = 15000) => { const t0 = Date.now(); for (;;) { const s = await r.state(); if (!s.busy) return s; if (Date.now() - t0 > timeout) throw new Error('still busy'); await sleep(40); } },
     connect: async () => { assert.equal((await r.post('/api/connect')).status, 200); return r.idle(); },
     spawnVeh: (hash) => r.post(`/api/spawn?id=gta6_vehicle_spawn&hash=${hash}`),
+    spawnPed: (hash, opts = 0) => r.post(`/api/spawn?id=gta6_ped_spawn&hash=${hash}&opts=${opts}`),
     stop: async () => { live.delete(r); if (proc.exitCode === null && proc.signalCode === null) { proc.kill('SIGKILL'); await new Promise((res) => proc.once('exit', res)); } if (!existingMock) await mock.close(); },
   };
   live.add(r);
@@ -315,5 +319,82 @@ test('a second instance on the same port replaces the first (payload sent twice)
   for (let i = 0; i < 100 && !ok; i++) { try { ok = (await r.state()).app.name === 'GTA VI Web Menu'; } catch { await sleep(50); } }
   assert.ok(ok, 'the new instance took over the port');
   second.kill('SIGKILL'); await new Promise((res) => second.once('exit', res));
+  await r.stop();
+});
+
+// ---------- experimental ped models ----------
+const natives = (mock) => mock.calls.filter((c) => c.fn === 'native');
+
+test('ped model: load, create next to the player on the script thread, release', async () => {
+  const r = await rig(); await r.connect();
+  assert.equal((await r.spawnPed(P.dog)).status, 200);
+  const s = await r.idle();
+  assert.equal(s.spawn.id, 'gta6_ped_spawn');
+  assert.equal(s.spawn.result, 'ok');
+  assert.equal(s.spawn.model, 'crm_dog_boxer_m_00');
+  assert.equal(r.mock.peds.length, 1);
+  const ped = r.mock.peds[0];
+  assert.equal(ped.hash, P.dog);
+  assert.deepEqual(ped.pos.map((v) => Math.round(v * 100) / 100), [PLAYER_POS[0] + 1.5, PLAYER_POS[1], PLAYER_POS[2]]);
+  assert.equal(ped.p3, 0n);
+  const order = r.mock.calls.filter((c) => !String(c.fn).startsWith('StreamReady')).map((c) => (c.fn === 'native' ? ({ [A.nPlayerPedId]: 'PLAYER_PED_ID', [A.nGetCoords]: 'GET_ENTITY_COORDS', [A.nCreatePed]: 'CREATE_PED' })[c.addr] + '@' + c.thread : c.fn));
+  assert.deepEqual(order, ['StreamRequest', 'PLAYER_PED_ID@pad', 'GET_ENTITY_COORDS@pad', 'CREATE_PED@script', 'StreamRelease']);
+  assert.equal(r.mock.requests.size, 0, 'model request released');
+  assert.equal(r.mock.switched.length, 0);
+  assert.deepEqual(r.mock.errors, []);
+  await r.stop();
+});
+
+test('ped model: become mode passes the chosen flags to CHANGE_PLAYER_PED', async () => {
+  const r = await rig(); await r.connect();
+  // opts: become (1) + create p3=1 (2) + switch flags p2=1 (4), p3=1 (8), p4=0
+  assert.equal((await r.spawnPed(P.lucia, 1 + 2 + 4 + 8)).status, 200);
+  const s = await r.idle();
+  assert.equal(s.spawn.result, 'ok');
+  assert.equal(r.mock.peds[0].p3, 1n);
+  assert.equal(r.mock.switched.length, 1);
+  assert.deepEqual(r.mock.switched[0].flags, [1n, 1n, 0n]);
+  assert.equal(r.mock.switched[0].ent, 0x60101n);
+  assert.equal(r.mock.requests.size, 0);
+  assert.deepEqual(r.mock.errors, []);
+  // a model found through the secondary table, and another flag choice
+  await r.spawnPed(P.mandy, 1 + 16); await r.idle();
+  assert.deepEqual(r.mock.switched[1].flags, [0n, 0n, 1n]);
+  assert.deepEqual(r.mock.errors, []);
+  await r.stop();
+});
+
+test('ped model: unexpected coordinate format or failed create never guesses; request still released', async () => {
+  const r = await rig(); await r.connect();
+  r.mock.coordsFormat = 'slots';
+  await r.spawnPed(P.dog); let s = await r.idle();
+  assert.equal(s.spawn.result, 'error');
+  assert.equal(r.mock.peds.length, 0, 'nothing created from a position it could not read');
+  assert.equal(r.mock.requests.size, 0);
+  r.mock.coordsFormat = 'packed'; r.mock.createFails = true;
+  await r.spawnPed(P.dog, 1); s = await r.idle();
+  assert.equal(s.spawn.result, 'unconfirmed');
+  assert.equal(r.mock.switched.length, 0, 'no switch to a ped that was not created');
+  assert.equal(r.mock.requests.size, 0);
+  // model the game does not have, and bad option bits
+  await r.spawnPed(P.cat); s = await r.idle();
+  assert.equal(s.spawn.result, 'unknown_model');
+  assert.equal((await r.spawnPed(P.dog, 64)).status, 400);
+  assert.deepEqual(r.mock.errors, []);
+  await r.stop();
+});
+
+test('ped model: no script picks up the call -> clear result, request released; vehicles still spawn after', async () => {
+  const r = await rig(); await r.connect();
+  r.mock.scriptsRunning = false;
+  await r.spawnPed(P.dog); let s = await r.idle();
+  assert.equal(s.spawn.result, 'not_picked_up');
+  assert.equal(r.mock.peds.length, 0);
+  assert.equal(r.mock.requests.size, 0);
+  r.mock.scriptsRunning = true;
+  await r.spawnVeh(H.heli); s = await r.idle();
+  assert.equal(s.spawn.result, 'ok');
+  assert.equal(natives(r.mock).filter((c) => c.addr === A.nCreatePed).length, 0);
+  assert.deepEqual(r.mock.errors, []);
   await r.stop();
 });

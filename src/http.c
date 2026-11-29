@@ -8,7 +8,7 @@
  *   POST /api/disconnect
  *   POST /api/apply?id=CARD&opt=K&value=V      press a card button / apply a number
  *   POST /api/off?id=CARD                      switch a checkbox card off
- *   POST /api/spawn?id=CARD&hash=HEX           spawn a vehicle from the list
+ *   POST /api/spawn?id=CARD&hash=HEX[&opts=N]  spawn a vehicle, or a ped model (opts: see ps_run in mods.c)
  *   POST /api/shutdown                         stop this program (used when the payload is sent again)
  *
  * Every POST must carry the header "X-Live-Remote: 1". A browser cannot add a custom header to a
@@ -143,7 +143,7 @@ static void handle(int s) {
         job_reply(s, app_apply(id, 0, 0, 1));
     } else if (!strcmp(api, "spawn")) {
         qparam(q, "id", id, sizeof id); qparam(q, "hash", v1, sizeof v1);
-        job_reply(s, app_spawn(id, v1));
+        job_reply(s, app_spawn(id, v1, qparam(q, "opts", v2, sizeof v2) ? atoi(v2) : 0));
     } else if (!strcmp(api, "shutdown")) {
         respond_json(s, 200, "{\"ok\":true}");
         g_stop = 1;
