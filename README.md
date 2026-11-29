@@ -8,10 +8,10 @@ A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from y
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
-> **Status: early.** One console report so far (firmware 10.x, ps5debug-NG): the menu loads and the
-> vehicle spawner spawns vehicles, but they appear **above the player and stay in the air** (see
-> [Known issues](#known-issues)). Everything else was checked against a simulated console only
-> (see [What was tested](#what-was-tested)). Save first.
+> **Status: early.** Console reports so far come from one PS5 on firmware 10.60 with ps5debug-NG 1.3.2:
+> the menu loads, connects and confirms the game build, and the vehicle spawner spawns vehicles, but they
+> appear **above the player and stay in the air** (see [Known issues](#known-issues)). Most other options
+> were checked against a simulated console only (see [What was tested](#what-was-tested)). Save first.
 
 ## Use it
 
@@ -66,15 +66,13 @@ The spawn needs three things that have no such handler:
 
 What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods does the same for one fixed function (its 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
 
-## Experimental: ped models
+## Ped models (spawn animals, change character): not available
 
-**Experimental → Ped models** creates a person or animal next to you, or switches you to that model (Lucia, Jason, Mandy and 607 others, searchable). **Nothing here has run on a console. These calls can crash the game. Save first.**
+v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
 
-- The model is loaded with the same sequence as vehicles, which is known to work on a console, and is released afterwards.
-- The ped is created with the `CREATE_PED` native (marked "likely" in the native DB) on the script thread, 1.5 m from the player. **Become this model** then calls `CHANGE_PLAYER_PED` (marked "confirmed").
-- Two things are not known, so the menu lets you choose them: the last argument of the create call (**Create flag**, 0 or 1) and the three flags of the switch call (**Switch flags**, eight combinations). If one setting does nothing, try the next.
-- If the player position does not come back in the expected format, nothing is created.
-- After each try the Log has an `info:` line and the result. Please include them when reporting what happened.
+What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. That native is only marked "likely" in the native DB, and Live Mods' notes report the same crash, so its real arguments are probably different from the documented ones. Until someone works out the right call there is no safe way to create a ped from here.
+
+The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`) and is exercised by the tests against the simulated console. The Linux build loads it with `GTA6_EXPERIMENTAL=1`; the PS5 payload never does.
 
 ## Known issues
 
@@ -130,14 +128,14 @@ make test                                            # needs Node.js 20+
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
 | `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
-| `defs/ped_spawner.json` | Experimental ped card: natives and 610 model names from the native DB |
+| `defs/ped_spawner.json` | Ped model card (switched off: crashes the game): natives and 610 model names from the native DB |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `test/` | Simulated console, end-to-end tests, call-stub test |
 
 ## What was tested
 
-`make test` runs 28 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 29 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
 - The call stub's exact bytes are executed natively on x86-64 (same calling convention as the PS5): all 8 arguments arrive, the stack is aligned, the return value is stored.
 - Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
@@ -145,10 +143,10 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Experimental ped models: create and switch calls run on the script thread with the chosen flags; an unreadable position or a failed create stops safely; the model request is always released.
+- Ped models (switched off on the console): the calls run on the script thread; an unreadable position or a failed create stops safely; the model request is always released; the card is absent unless enabled.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
-Not tested by me: anything on a real PS5. Reported from one console: the payload, the page and the vehicle spawn work on firmware 10.x. Still unreported: the cash/stash breakpoint on the console and most other options.
+Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.
 
 ## Console test procedure
 

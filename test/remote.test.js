@@ -31,7 +31,7 @@ async function rig(opts = {}, existingMock = null) {
   const mock = existingMock || new MockPs5({ models: MODELS, ...opts });
   if (!existingMock) await mock.listen();
   const port = await freePort();
-  const proc = spawn(BIN, ['127.0.0.1', String(port)], { env: { ...process.env, GTA6_DEBUG_PORT: String(mock.port) }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(BIN, ['127.0.0.1', String(port)], { env: { ...process.env, GTA6_DEBUG_PORT: String(mock.port), ...(opts.experimental === false ? {} : { GTA6_EXPERIMENTAL: '1' }) }, stdio: ['ignore', 'ignore', 'pipe'] });
   let log = ''; proc.stderr.on('data', (d) => { log += d; });
   const url = `http://127.0.0.1:${port}`;
   const r = {
@@ -396,5 +396,13 @@ test('ped model: no script picks up the call -> clear result, request released; 
   assert.equal(s.spawn.result, 'ok');
   assert.equal(natives(r.mock).filter((c) => c.addr === A.nCreatePed).length, 0);
   assert.deepEqual(r.mock.errors, []);
+  await r.stop();
+});
+
+test('ped models are off unless explicitly enabled (they crash the real game)', async () => {
+  const r = await rig({ experimental: false }); const s = await r.connect();
+  assert.ok(!s.cards.some((c) => c.type === 'pspawn'), 'no ped card in a normal start');
+  assert.equal((await r.spawnPed(P.dog)).status, 400);
+  assert.equal(r.mock.writes, 0);
   await r.stop();
 });
