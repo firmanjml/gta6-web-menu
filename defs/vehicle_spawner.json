@@ -46,6 +46,8 @@
     }
    ],
    "timeout_ms": 6000,
+   "native_player_ped_id": "6C7C1D0",
+   "native_get_entity_coords": "6B5D2E0",
    "onionhen": [],
    "vehicles": [
    {"model":"buffalo","hash":"4A107770FE63D53A","display":"'07 Bravado Buffalo"},

@@ -32,6 +32,7 @@ void (*mods_log)(const char *fmt, ...) = nolog;
 static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
+static Mod *find_mod(Pack *p, const char *id);
 
 uint64_t parse_hex_u64(const char *s) {
     if (!s) return 0;
@@ -217,6 +218,16 @@ mods:;
                 m->vdef = json_num(j, "default", 0);
             }
             if (bad) { mods_log("! %s: skipped mod \"%s\" (bad definition)", fn, m->name); continue; }
+            /* "extend": this entry is not a card of its own; its options are appended to an existing card */
+            const char *xid = json_str(j, "extend", NULL);
+            if (xid) {
+                Mod *t = find_mod(p, xid);
+                if (!t || t->type != m->type || !m->nopt) { mods_log("! %s: cannot extend \"%s\"", fn, xid); continue; }
+                t->opt = realloc(t->opt, (t->nopt + m->nopt) * sizeof(Opt));
+                memcpy(t->opt + t->nopt, m->opt, m->nopt * sizeof(Opt));
+                t->nopt += m->nopt; free(m->opt); added++;
+                continue;
+            }
             g_nmods++; added++;
         }
     }
@@ -569,6 +580,8 @@ static int vs_parse(Pack *p, Mod *m, JNode *j) {
         if (idx < 0 || idx > 15 || !fn) return 1;
         m->vs_check[m->vs_ncheck].index = idx; m->vs_check[m->vs_ncheck].fn = p->base + fn; m->vs_ncheck++;
     }
+    if (json_str(j, "native_player_ped_id", NULL)) m->vs_n_ped_id = p->base + parse_hex_u64(json_str(j, "native_player_ped_id", "0"));
+    if (json_str(j, "native_get_entity_coords", NULL)) m->vs_n_coords = p->base + parse_hex_u64(json_str(j, "native_get_entity_coords", "0"));
     m->vs_timeout = (int)json_num(j, "timeout_ms", 6000);
     if (m->vs_timeout < 500 || m->vs_timeout > 60000) return 1;
     JNode *vl = json_get(j, "vehicles");
@@ -651,6 +664,21 @@ static int vs_release(Mod *m, uint32_t pid, uint64_t scr) {
     return rpc_write_raw(pid, scr, z, sizeof z) != 0 ? -1 : 0;
 }
 
+/* After a spawn: log what is needed to work on the spawn position (the game's cheat spawn picks it, not this
+ * tool). Two natives the DB marks as confirmed live, PLAYER_PED_ID and GET_ENTITY_COORDS; read only. Lines carry
+ * no "0x" so they reach the page log. Failures here never change the spawn result. */
+static void vs_report(Mod *m, uint32_t pid, uint64_t ped, uint32_t handle, uint32_t veh) {
+    Pack *p = m->pack; uint64_t ref[4] = {0}, pos[4] = {0}, none[1] = {0};
+    if (!m->vs_n_ped_id || !m->vs_n_coords) return;
+    if (nc_call(p, pid, m->vs_n_ped_id, none, 0, 2, ref, 1, 1) != 0) return;
+    mods_log("  info: ped ref %016llX %016llX, ped handle %08X, vehicle handle %08X", (unsigned long long)ref[0], (unsigned long long)ref[1], handle, veh);
+    uint64_t a[3] = { ref[0], ref[1], 1 };
+    if (nc_call(p, pid, m->vs_n_coords, a, 3, 3, pos, 1, 1) != 0) return;
+    float f[4]; memcpy(f, pos, 16);
+    mods_log("  info: player coords raw %016llX %016llX %016llX (as floats %.2f %.2f %.2f %.2f)", (unsigned long long)pos[0], (unsigned long long)pos[1], (unsigned long long)pos[2], f[0], f[1], f[2], f[3]);
+    (void)ped;
+}
+
 static int vs_run(Mod *m, uint32_t pid, int idx) {
     Pack *p = m->pack; uint64_t scr = p->nh_mb + VS_SCRATCH;
     if (idx < 0 || idx >= m->nveh) return -1;
@@ -720,6 +748,7 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
             m->vs_result = now != VS_NO_HANDLE ? VS_OK : VS_OK_UNCONFIRMED;
             mods_log(now != VS_NO_HANDLE ? "  ✓ spawned after %u ms" : "  ? spawn call ran after %u ms, but the game did not record a new vehicle", m->vs_ms);
             rc = 0;
+            vs_report(m, pid, ped, handle, now);
         }
     } else if (!broken) {
         mods_log("  x the model did not load within %d ms", m->vs_timeout);

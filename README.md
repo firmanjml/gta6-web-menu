@@ -8,9 +8,10 @@ A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from y
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
-> **Status: not tested on a console.** I have no PS5. Everything below was checked against a simulated
-> console only (see [What was tested](#what-was-tested)). **Firmware 10.x compatibility is unverified.**
-> Follow the [console test procedure](#console-test-procedure) before relying on it, and save first.
+> **Status: early.** One console report so far (firmware 10.x, ps5debug-NG): the menu loads and the
+> vehicle spawner spawns vehicles, but they appear **above the player and stay in the air** (see
+> [Known issues](#known-issues)). Everything else was checked against a simulated console only
+> (see [What was tested](#what-was-tested)). Save first.
 
 ## Use it
 
@@ -65,9 +66,14 @@ The spawn needs three things that have no such handler:
 
 What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods already does this for one fixed function (the 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
 
+## Known issues
+
+- **Spawned vehicles float above the player.** The position is chosen by the game's own cheat spawn function, which this menu calls the way Basic Menu does; the menu does not set coordinates. After each spawn the log now shows two `info:` lines (player reference, vehicle handle, player coordinates). They are what is needed to move the vehicle to the ground in a later version.
+- **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
+
 ## Options from Live Mods
 
-Frame rate (30 / 60 / 120 + FPS counter), cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level, fix vehicle, vehicle invincible, engine, weather, no vignette, no depth of field, no lens flare. They behave as in Live Mods v1.1; see its README.
+Frame rate (30 / 60 / 120 + FPS counter), cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6), fix vehicle, vehicle invincible, engine, weather, no vignette, no depth of field, no lens flare. They behave as in Live Mods v1.1; see its README.
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
@@ -126,7 +132,7 @@ make test                                            # needs Node.js 20+
 - Live Mods cards of each type still work through the ported engine.
 - All 254 model hashes recompute from their names.
 
-Not tested: anything on a real PS5, including the payload starting, the loopback connection to ps5debug-NG, the cash/stash breakpoint on the console, and the page on a real phone.
+Not tested by me: anything on a real PS5. Reported from one console: the payload, the page and the vehicle spawn work on firmware 10.x. Still unreported: the cash/stash breakpoint on the console and most other options.
 
 ## Console test procedure
 

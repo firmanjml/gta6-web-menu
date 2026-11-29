@@ -45,6 +45,7 @@ typedef struct Mod {
     VehModel *veh; int nveh;
     uint64_t vs_thunk, vs_spawn, vs_request, vs_ready_a, vs_ready_b, vs_release, vs_ctx, vs_archetypes, vs_lastveh, vs_player, vs_cheat_table;
     struct { int index; uint64_t fn; } vs_check[8]; int vs_ncheck;
+    uint64_t vs_n_ped_id, vs_n_coords;   /* optional natives for the after-spawn report */
     int vs_timeout;                 /* ms to wait for the model */
     volatile int vs_phase, vs_result, vs_sel; volatile unsigned vs_ms;   /* vs_sel = index of the model being / last spawned */
     int exportsel, canexport;

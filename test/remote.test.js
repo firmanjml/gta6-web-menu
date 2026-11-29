@@ -69,11 +69,14 @@ test('spawn: request, wait until ready, spawn, release', async () => {
   assert.deepEqual(r.mock.spawned, [H.heli]);
   assert.equal(r.mock.requests.size, 0, 'the model request must be released');
   assert.deepEqual(r.mock.errors, []);
-  const seq = names(r.mock).filter((n) => !n.startsWith('StreamReady'));
+  const seq = names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native');
   assert.deepEqual(seq, ['StreamRequest', 'SpawnVehicle', 'StreamRelease']);
   assert.ok(names(r.mock).includes('StreamReadyA') && names(r.mock).includes('StreamReadyB'));
   assert.ok(r.mock.read(A.thunk, THUNK.length).equals(THUNK), 'call stub bytes in game memory');
   assert.ok(r.mock.read(A.mailbox + 0x90n, 0x30).equals(Buffer.alloc(0x30)), 'scratch block cleared');
+  // the after-spawn report: read-only natives, logged for the page
+  assert.ok(s.log.some((l) => /info: ped ref 0000000000060005 0000000000000000, ped handle 00060005, vehicle handle 00020001/.test(l.t)), 'report line in the log');
+  assert.ok(s.log.some((l) => /info: player coords raw/.test(l.t)));
   await r.stop();
 });
 
@@ -178,7 +181,7 @@ test('game pauses in the middle of a load: the request is released by the next s
   await r.spawnVeh(H.bike); s = await r.idle();
   assert.equal(s.spawn.result, 'ok');
   assert.equal(r.mock.requests.size, 0, 'old and new request both released');
-  assert.deepEqual(names(r.mock).filter((n) => !n.startsWith('StreamReady')), ['StreamRequest', 'StreamRelease', 'StreamRequest', 'SpawnVehicle', 'StreamRelease']);
+  assert.deepEqual(names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native'), ['StreamRequest', 'StreamRelease', 'StreamRequest', 'SpawnVehicle', 'StreamRelease']);
   assert.deepEqual(r.mock.errors, []);
   await r.stop();
 });
@@ -249,6 +252,12 @@ test('Live Mods cards still work through the ported engine', async () => {
   const wanted = r.mock.calls.find((c) => c.addr === 0x400000n + 0x6BB9F60n);
   assert.ok(wanted, 'SET_PLAYER_WANTED_LEVEL was called');
   assert.deepEqual(wanted.args.slice(0, 3), [0x60005n, 0n, 3n]);
+  // option added by defs/extras.json: 6 stars
+  const wc = (await r.state()).cards.find((c) => c.id === 'gta6_wanted');
+  assert.equal(wc.opts.length, 7); assert.equal(wc.opts[6].name, '★★★★★★');
+  r.mock.calls.length = 0;
+  assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=6')).status, 200); await r.idle();
+  assert.deepEqual(r.mock.calls.find((c) => c.addr === 0x400000n + 0x6BB9F60n).args.slice(0, 3), [0x60005n, 0n, 6n]);
   // number input card: set time 08:30 -> the clock read back in the card state
   await r.post('/api/apply?id=gta6_time_set&opt=0&value=510'); let s = await r.idle();
   assert.equal(s.cards.find((c) => c.id === 'gta6_time_set').text, '08:30');

@@ -21,7 +21,7 @@
 
 /* ---------- embedded files ---------- */
 #define ASSET(n) extern const unsigned char asset_##n[], asset_##n##_end[];
-ASSET(defs_main) ASSET(defs_spawner) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
+ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
 ASSET(sw_js) ASSET(icon_svg) ASSET(icon_192) ASSET(icon_512)
 
 const Asset *app_asset(const char *path) {
@@ -381,6 +381,7 @@ void app_init(const char *platform, const char *default_host) {
     mods_progress = on_progress;
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
+    load_def(asset_defs_extras, asset_defs_extras_end, "extras");
     publish();
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

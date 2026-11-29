@@ -1,0 +1,21 @@
+{
+ "_about": "Additions to cards from the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which stay unmodified. An entry with \"extend\" appends its options to the card with that id.",
+ "extends": "PPSA38500",
+ "version": "01.002.001",
+ "mods": [
+  {
+   "extend": "gta6_wanted",
+   "name": "Wanted level: 6 stars",
+   "type": "ncall",
+   "options": [
+    {
+     "name": "★★★★★★",
+     "steps": [
+      { "native": "6C7C1D0", "nret": 2, "save": "ped" },
+      { "native": "6BB9F60", "args": ["$ped", "6"] }
+     ]
+    }
+   ]
+  }
+ ]
+}
