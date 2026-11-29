@@ -26,6 +26,7 @@ typedef struct Pack {
     MemE *verify; int nverify;
     uint64_t nh_got, nh_cave, nh_mb, nh_shook, nh_scave; int has_nh;   /* nativehook: GOT slot we hijack, cave address, command mailbox, script-thread hook site and its cave */
     JNode *cash_refresh;        /* optional, build-specific cash event functions and stub location */
+    uint64_t ped_original; uint32_t ped_original_handle, ped_pid; /* experimental switch session */
     int verified;               /* 0 = لم يُفحص، 1 = مطابق، -1 = إصدار مختلف */
 } Pack;
 
@@ -68,6 +69,7 @@ int  mod_remove(Mod *m, uint32_t pid);
 uint32_t joaat(const char *s);
 const unsigned char *mods_vs_thunk(int *len);
 const unsigned char *mods_cash_stub(int *len);
+const unsigned char *mods_ped_stub(int *len);
 const unsigned char *mods_vs_batch(int *len);   /* the batch stub bytes (tools/stub/batch.c) */   /* the spawner call stub bytes (for the test that executes them) */
 int  mods_load_text(const char *txt, const char *name);
 int  mods_export_onionhen(const char *path, int *count);

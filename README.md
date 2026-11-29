@@ -77,13 +77,23 @@ What had to change: code stubs. It is 55 bytes, sits in the same zero padding af
 
 Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
 
-## Ped models (spawn animals, change character): not available
+## Experimental menu
+
+The index page's **Experimental** submenu contains **Cash redraw**, **Become a nearby ped**, and **Return to original character**. Save before testing; neither the HUD redraw nor the new character-switch path has been confirmed on a console.
+
+Set wallet cash under **Money**, then choose **Experimental → Cash redraw** separately. Setting cash never triggers redraw automatically.
+
+For the ped experiment, unpause, leave vehicles and stand near a person. **Become a nearby ped** tries the nearest eight live ped candidates within 30 m. It checks helper entry signatures against the supplied eboot, pool generation and character components, constructs a real 16-byte reference and calls the switch on the script thread with flags `0 0 0`. It confirms success by reading the actual player pointer. Unsupported candidates are refused. No new model is spawned.
+
+**Return to original character** uses the original pointer and pool handle remembered before the first attempted switch in this payload session. The original must still exist, and both characters must be on foot. This is a best-effort character switch, not save-game or crash recovery. Read the action's result and **Log** after each test. See [implementation and test details](docs/experimental-peds.md).
+
+### Model creation remains disabled
 
 v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
 
 What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. Analysis of the supplied eboot now confirms that the create wrapper reads arguments through slot 12, overlapping the menu's live streaming scratch, and returns a script value object rather than the two-slot entity reference the menu assumes. Its output also requires a valid script VM destination. The change-ped wrapper's six-slot layout matches, but the incoming create result is wrong and arbitrary ped models may lack components required by the internal switch. See [the evidence and remaining unknowns](docs/ped-crash-analysis.md). No console fix has been validated.
 
-The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`) and is exercised by the tests against the simulated console. The Linux build loads it with `GTA6_EXPERIMENTAL=1`; the PS5 payload never does.
+The historical definitions remain in `defs/ped_spawner.json` for analysis. The model-creation card is not loaded on either platform, including with `GTA6_EXPERIMENTAL=1`, and its old dispatch path refuses to run. The new experiment uses an existing nearby ped, separating the switch from the unresolved creation interface.
 
 ## Known issues
 
@@ -99,7 +109,7 @@ Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of fie
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
-Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Money → Experimental cash redraw → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
+Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Experimental → Cash redraw → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
 
 ## Notes
 
@@ -158,7 +168,7 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Ped models (switched off on the console): the calls run on the script thread; an unreadable position or a failed create stops safely; the model request is always released; the card is absent unless enabled.
+- Experimental existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. The old model-creation endpoint remains absent.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
 Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.

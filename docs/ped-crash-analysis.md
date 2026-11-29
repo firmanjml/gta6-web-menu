@@ -2,7 +2,7 @@
 
 Static analysis of the supplied eboot found two concrete interface errors in the experimental ped path: the create handler consumes arguments beyond the five supplied by the menu, including the live streaming scratch record, and its return value is not the two-slot entity reference expected by the change-ped handler. These are stronger explanations than an unverified address or flag guess. The precise instruction that crashed the console remains unknown without a crash record.
 
-This investigation does not enable ped spawning or alter the cash-redraw build. Daybreak is not required for the analysis.
+This investigation did not enable ped spawning or alter the cash-redraw build. The subsequent implementation on `codex/experimental-peds` adds a guarded switch to an existing nearby ped; see [experimental-peds.md](experimental-peds.md). Model creation remains disabled. Daybreak is not required for this analysis.
 
 ## Artifact and method
 
@@ -76,7 +76,7 @@ This explains why accepting arbitrary entries from the 610-model list for player
 
 - The player reference and packed-coordinate widths used before creation agree with these wrappers: both are 16 bytes. They are not the observed mismatch.
 - The current create and switch steps already use mailbox flag 5 and the script entry. Switching to that thread alone does not address the additional inputs or script VM destination.
-- The existing mock returns an invented two-slot ped result and accepts the five-slot create call. Its passing tests establish the menu's own flow, not compatibility with this binary. They do not refute these findings.
+- At the time of this investigation, the mock returned an invented two-slot ped result and accepted the five-slot create call. Those historical passing tests established the menu's own flow, not compatibility with this binary. The later existing-ped experiment removes that simulated creation success and makes any old create dispatch a test error.
 - Exact original parameter names, valid auxiliary structures, destination allocation protocol, model eligibility and switch flags have not been recovered fully.
 - No console crash PC, register capture, stack trace or successful ped creation was available. These findings identify concrete defects and plausible crash paths, not a runtime-verified repair.
 

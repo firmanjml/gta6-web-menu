@@ -14,6 +14,7 @@ asset_\name\()_end:
     asset defs_main,    "defs/gta6_ppsa38500_0100.json"
     asset defs_spawner, "defs/vehicle_spawner.json"
     asset defs_extras,  "defs/extras.json"
+    asset defs_experimental, "defs/experimental.json"
     asset defs_peds,    "defs/ped_spawner.json"
     asset index_html,   "web/index.html"
     asset app_js,       "web/app.js"

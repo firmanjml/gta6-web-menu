@@ -34,9 +34,14 @@ dist/cash_refresh_test: test/cash_refresh_test.c src/mods.c src/json.c src/ps5rp
 	@mkdir -p dist
 	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ test/cash_refresh_test.c src/mods.c src/json.c src/ps5rpc.c -Wl,--wrap=rpc_connected,--wrap=rpc_read,--wrap=rpc_write_raw,--wrap=rpc_write_verified,--wrap=rpc_bp_catch
 
-test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test
+dist/ped_stub_test: test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c $(HDR)
+	@mkdir -p dist
+	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c
+
+test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test
 	./dist/thunk_test
 	./dist/cash_refresh_test
+	./dist/ped_stub_test
 	node --test test/*.test.js
 
 send: dist/gta6-web-menu.elf

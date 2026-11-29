@@ -51,10 +51,10 @@ async function rig(opts = {}, existingMock = null) {
 }
 const names = (mock) => mock.calls.map((c) => c.fn);
 
-test('manual cash redraw: discoverable Money action, script thread only, repeatable without changing quantities', async () => {
+test('manual cash redraw: discoverable Experimental action, script thread only, repeatable without changing quantities', async () => {
   const r = await rig(); const s = await r.connect();
   const card = s.cards.find((c) => c.id === 'gta6_cash_redraw');
-  assert.equal(card.name, 'Experimental cash redraw'); assert.equal(card.cat, 'Money');
+  assert.equal(card.name, 'Cash redraw'); assert.equal(card.cat, 'Experimental');
   assert.equal(card.opts.length, 1); assert.equal(card.opts[0].name, 'Run'); assert.ok(!card.input);
   assert.ok(!names(r.mock).includes('CashRedraw'), 'connecting must not redraw');
   const pad = r.mock.u64(A.got);
@@ -351,89 +351,87 @@ test('a second instance on the same port replaces the first (payload sent twice)
   await r.stop();
 });
 
-// ---------- experimental ped models ----------
-const natives = (mock) => mock.calls.filter((c) => c.fn === 'native');
-
-test('ped model: load, create next to the player on the script thread, release', async () => {
-  const r = await rig(); await r.connect();
-  assert.equal((await r.spawnPed(P.dog)).status, 200);
-  const s = await r.idle();
-  assert.equal(s.spawn.id, 'gta6_ped_spawn');
-  assert.equal(s.spawn.result, 'ok');
-  assert.equal(s.spawn.model, 'crm_dog_boxer_m_00');
-  assert.equal(r.mock.peds.length, 1);
-  const ped = r.mock.peds[0];
-  assert.equal(ped.hash, P.dog);
-  assert.deepEqual(ped.pos.map((v) => Math.round(v * 100) / 100), [PLAYER_POS[0] + 1.5, PLAYER_POS[1], PLAYER_POS[2]]);
-  assert.equal(ped.p3, 0n);
-  const order = r.mock.calls.filter((c) => !String(c.fn).startsWith('StreamReady')).map((c) => (c.fn === 'native' ? ({ [A.nPlayerPedId]: 'PLAYER_PED_ID', [A.nGetCoords]: 'GET_ENTITY_COORDS', [A.nCreatePed]: 'CREATE_PED' })[c.addr] + '@' + c.thread : c.fn));
-  assert.deepEqual(order, ['StreamRequest', 'PLAYER_PED_ID@pad', 'GET_ENTITY_COORDS@pad', 'CREATE_PED@script', 'StreamRelease']);
-  assert.equal(r.mock.requests.size, 0, 'model request released');
-  assert.equal(r.mock.switched.length, 0);
-  assert.deepEqual(r.mock.errors, []);
-  await r.stop();
-});
-
-test('ped model: become mode passes the chosen flags to CHANGE_PLAYER_PED', async () => {
-  const r = await rig(); await r.connect();
-  // opts: become (1) + create p3=1 (2) + switch flags p2=1 (4), p3=1 (8), p4=0
-  assert.equal((await r.spawnPed(P.lucia, 1 + 2 + 4 + 8)).status, 200);
-  const s = await r.idle();
-  assert.equal(s.spawn.result, 'ok');
-  assert.equal(r.mock.peds[0].p3, 1n);
-  assert.equal(r.mock.switched.length, 1);
-  assert.deepEqual(r.mock.switched[0].flags, [1n, 1n, 0n]);
-  assert.equal(r.mock.switched[0].ent, 0x60101n);
-  assert.equal(r.mock.requests.size, 0);
-  assert.deepEqual(r.mock.errors, []);
-  // a model found through the secondary table, and another flag choice
-  await r.spawnPed(P.mandy, 1 + 16); await r.idle();
-  assert.deepEqual(r.mock.switched[1].flags, [0n, 0n, 1n]);
-  assert.deepEqual(r.mock.errors, []);
-  await r.stop();
-});
-
-test('ped model: unexpected coordinate format or failed create never guesses; request still released', async () => {
-  const r = await rig(); await r.connect();
-  r.mock.coordsFormat = 'slots';
-  await r.spawnPed(P.dog); let s = await r.idle();
-  assert.equal(s.spawn.result, 'error');
-  assert.equal(r.mock.peds.length, 0, 'nothing created from a position it could not read');
-  assert.equal(r.mock.requests.size, 0);
-  r.mock.coordsFormat = 'packed'; r.mock.createFails = true;
-  await r.spawnPed(P.dog, 1); s = await r.idle();
-  assert.equal(s.spawn.result, 'unconfirmed');
-  assert.equal(r.mock.switched.length, 0, 'no switch to a ped that was not created');
-  assert.equal(r.mock.requests.size, 0);
-  // model the game does not have, and bad option bits
-  await r.spawnPed(P.cat); s = await r.idle();
-  assert.equal(s.spawn.result, 'unknown_model');
-  assert.equal((await r.spawnPed(P.dog, 64)).status, 400);
-  assert.deepEqual(r.mock.errors, []);
-  await r.stop();
-});
-
-test('ped model: no script picks up the call -> clear result, request released; vehicles still spawn after', async () => {
-  const r = await rig(); await r.connect();
-  r.mock.scriptsRunning = false;
-  await r.spawnPed(P.dog); let s = await r.idle();
-  assert.equal(s.spawn.result, 'not_picked_up');
-  assert.equal(r.mock.peds.length, 0);
-  assert.equal(r.mock.requests.size, 0);
-  r.mock.scriptsRunning = true;
-  await r.spawnVeh(H.heli); s = await r.idle();
-  assert.equal(s.spawn.result, 'ok');
-  assert.equal(natives(r.mock).filter((c) => c.addr === A.nCreatePed).length, 0);
-  assert.deepEqual(r.mock.errors, []);
-  await r.stop();
-});
-
-test('ped models are off unless explicitly enabled (they crash the real game)', async () => {
+// ---------- experimental switch to an existing nearby ped ----------
+test('experimental actions are available by default; legacy create endpoint stays absent', async () => {
   const r = await rig({ experimental: false }); const s = await r.connect();
-  assert.ok(!s.cards.some((c) => c.type === 'pspawn'), 'no ped card in a normal start');
-  assert.equal((await r.spawnPed(P.dog)).status, 400);
-  assert.equal(r.mock.writes, 0);
+  for (const id of ['gta6_cash_redraw', 'gta6_ped_nearby', 'gta6_ped_restore']) assert.equal(s.cards.find((c) => c.id === id).cat, 'Experimental');
+  assert.ok(!s.cards.some((c) => c.type === 'pspawn'));
+  assert.equal((await r.spawnPed(P.dog)).status, 400); assert.equal(r.mock.writes, 0);
   await r.stop();
+});
+
+test('nearby switch uses script stub, confirms actual player and restores original', async () => {
+  const r = await rig(); await r.connect(); const before = r.mock.u64(A.playerPed), pad = r.mock.u64(A.got);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); let s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed (experimental)');
+  assert.notEqual(r.mock.u64(A.playerPed), before); assert.equal(r.mock.u64(A.got), pad);
+  assert.equal(r.mock.calls.filter((c) => c.fn === 'PedSwitch').length, 1);
+  assert.equal(r.mock.calls.find((c) => c.fn === 'PedSwitch').thread, 'script');
+  await r.post('/api/apply?id=gta6_ped_restore&opt=0'); s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Original character restored');
+  assert.equal(r.mock.u64(A.playerPed), before);
+  assert.equal(r.mock.requests.size, 0); assert.deepEqual(r.mock.spawned, []);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('restore before a switch and empty nearby pool make no writes', async () => {
+  const r = await rig({ pedNoNearby: true }); await r.connect();
+  await r.post('/api/apply?id=gta6_ped_restore&opt=0'); let s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'No original character saved');
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'No nearby ped within 30 m');
+  assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
+});
+
+test('ped helper signature mismatch blocks only the experimental switch before writes', async () => {
+  const r = await rig({ pedWrongSignature: true }); const s = await r.connect(); assert.equal(s.game.verified, 1);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); const done = await r.idle();
+  assert.equal(done.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Ped build check failed');
+  assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
+});
+
+test('ped refusal, missing components, stale target and vehicle state retain current player', async () => {
+  for (const flag of ['pedReject', 'pedNoComponents', 'pedStaleTarget', 'pedInVehicle', 'pedWrongRef']) {
+    const r = await rig({ [flag]: true }); await r.connect(); const before = r.mock.u64(A.playerPed);
+    await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); const s = await r.idle();
+    assert.equal(r.mock.u64(A.playerPed), before); assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').cur, -1);
+    assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
+test('return refuses a recycled original; repeated switches retain the first original', async () => {
+  const r = await rig(); await r.connect(); const pool = r.mock.u64(A.pedPool), controls = r.mock.u64(pool + 0x20n);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); await r.idle();
+  r.mock.w32(controls + 5n * 4n, 0); const before = r.mock.u64(A.playerPed);
+  await r.post('/api/apply?id=gta6_ped_restore&opt=0'); let s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Original unavailable/on vehicle');
+  assert.equal(r.mock.u64(A.playerPed), before);
+  r.mock.w32(controls + 5n * 4n, 0x80060000);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); await r.idle();
+  await r.post('/api/apply?id=gta6_ped_restore&opt=0'); s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Already original character');
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('malformed pool and out-of-range candidate are refused before hook writes', async () => {
+  const r = await rig(); await r.connect(); const pool = r.mock.u64(A.pedPool), objects = r.mock.u64(pool);
+  r.mock.w32(pool + 12n, 8193);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); let s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Ped pool invalid');
+  r.mock.w32(pool + 12n, 16); r.mock.setEntityPos(objects + 6n * 0x400n, [PLAYER_POS[0] + 40, PLAYER_POS[1], PLAYER_POS[2]]);
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'No nearby ped within 30 m');
+  assert.equal(r.mock.writes, 0); await r.stop();
+});
+
+test('paused script dispatch times out without switching; retry works', async () => {
+  const r = await rig(); await r.connect(); const before = r.mock.u64(A.playerPed); r.mock.scriptsRunning = false;
+  await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); let s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Ped call did not complete');
+  assert.equal(r.mock.u64(A.playerPed), before);
+  r.mock.scriptsRunning = true; await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed (experimental)');
+  assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
 test('vehicle placement: anything unexpected leaves the vehicle alone and says so', async () => {

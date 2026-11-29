@@ -21,7 +21,7 @@
 
 /* ---------- embedded files ---------- */
 #define ASSET(n) extern const unsigned char asset_##n[], asset_##n##_end[];
-ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_peds) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
+ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_experimental) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
 ASSET(sw_js) ASSET(icon_svg) ASSET(icon_192) ASSET(icon_512)
 
 const Asset *app_asset(const char *path) {
@@ -382,12 +382,9 @@ void app_init(const char *platform, const char *default_host) {
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
     load_def(asset_defs_extras, asset_defs_extras_end, "extras");
-    /* Ped models are NOT loaded on the console: on a real PS5 (firmware 10.60) the game crashed inside the
-     * CREATE_PED call every time (2 of 2 tries, 2026-11-29). The code and its tests stay for whoever finds the
-     * right call; on Linux, GTA6_EXPERIMENTAL=1 loads the card so the tests can exercise it. */
-#ifndef __PROSPERO__
-    if (getenv("GTA6_EXPERIMENTAL")) load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
-#endif
+    /* Existing-ped switch experiment is available on both platforms. The broken
+     * model-creation card stays unloaded, including when GTA6_EXPERIMENTAL is set. */
+    load_def(asset_defs_experimental, asset_defs_experimental_end, "experimental");
     publish();
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

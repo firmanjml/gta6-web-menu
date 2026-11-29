@@ -5,7 +5,7 @@
 // Touch: tap a row. Keyboard: Up/Down move, Enter or Right selects, Backspace/Escape/Left goes back.
 'use strict';
 
-const CAT_ORDER = ['Vehicle', 'Player', 'World', 'Money', 'Other'];
+const CAT_ORDER = ['Vehicle', 'Player', 'World', 'Money', 'Experimental', 'Other'];
 const NOTE = 'Story mode only. Use at your own risk and save often.';
 const RESULT = {
   ok: (n) => `Spawned ${n} in front of you.`,
@@ -105,6 +105,8 @@ function stateText(c) {
   if (c.type === 'check') return c.status === 'on' ? 'ON' : 'OFF';
   if (c.type === 'invitem' || c.type === 'value') return c.status === 'on' ? c.text : '';
   if (c.type === 'ncall') {
+    if (c.id === 'gta6_ped_nearby' && c.text === 'Player changed (experimental)') return 'Changed';
+    if (c.id === 'gta6_ped_restore' && c.text === 'Original character restored') return 'Restored';
     if (c.text && c.status === 'on') return c.text;
     if (c.onoff && c.status === 'on') return 'ON';
     if (c.onoff && c.status === 'off') return 'OFF';
@@ -132,11 +134,9 @@ function menuMain() {
     desc: on ? 'Connected to ps5debug and the game.' : 'Load ps5debug, start the game, then connect. Connecting only reads.' });
   const sp = state.cards.find((c) => c.type === 'vspawn');
   if (sp) rows.push({ label: 'Vehicle Spawner', val: `${sp.nveh} ›`, kind: 'sub', run: () => open('spawn:' + sp.id), desc: sp.hint_en });
-  const pc = state.cards.find((c) => c.type === 'pspawn');
-  if (pc) rows.push({ label: 'Experimental', val: 'Ped models ›', kind: 'sub', run: () => open('exp:' + pc.id), desc: pc.hint_en });
   for (const cat of CAT_ORDER) {
     const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn' && c.type !== 'pspawn').length;
-    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
+    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: cat === 'Experimental' ? 'Cash redraw and nearby-ped character switching. Experimental actions can crash the game; save before testing.' : `${cat} options.` });
   }
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };

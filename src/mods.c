@@ -24,6 +24,7 @@
 #include <string.h>
 #include "mods.h"
 #include "ps5rpc.h"
+#include "ped_switch.h"
 static int jbool_m(JNode *n, const char *k);
 
 Pack g_packs[32]; int g_npacks;
@@ -34,6 +35,7 @@ static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static int cash_redraw(Mod *m, uint32_t pid);
+static int ped_switch(Mod *m, uint32_t pid, int restore);
 const unsigned char *mods_vs_batch(int *len);
 static int ps_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
@@ -486,6 +488,10 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
             if (cash_redraw(m, pid) != 0) return -1;
             continue;
         }
+        if (st->special && (!strcmp(st->special, "ped_nearby") || !strcmp(st->special, "ped_restore"))) {
+            if (ped_switch(m, pid, !strcmp(st->special, "ped_restore")) != 0) return -1;
+            continue;
+        }
         if (!hook_ready) { if (nc_ensure_hook(p, pid) != 0) return -1; hook_ready = 1; }
         if (st->special) {   /* built-in step that is not a native call */
             if (!strcmp(st->special, "stamina_max") || !strcmp(st->special, "stamina_restore")) {
@@ -726,7 +732,7 @@ static int vs_release(Mod *m, uint32_t pid, uint64_t scr) {
 const unsigned char *mods_vs_batch(int *len) { *len = (int)sizeof vs_batch_code; return vs_batch_code; }
 
 static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code, int len, const char *what) {
-    unsigned char cur[256];
+    unsigned char cur[2048];
     if (len > (int)sizeof cur || rpc_read(pid, addr, cur, len) != 0) { mods_log("  x %s: area not readable", what); return -1; }
     if (!memcmp(cur, code, len)) return 0;
     for (int i = 0; i < len; i++) if (cur[i]) { mods_log("  x %s: the area is not empty (another patch?) - nothing written", what); return -1; }
@@ -789,6 +795,106 @@ static void pl_pos(const unsigned char *ent, float *x, float *y, float *z) {   /
     float fx, fy, fz; int16_t sx, sy;
     memcpy(&fx, ent + 0x70, 4); memcpy(&fy, ent + 0x74, 4); memcpy(&fz, ent + 0x78, 4); memcpy(&sx, ent + 0x7C, 2); memcpy(&sy, ent + 0x7E, 2);
     *x = fx + 32.0f * sx; *y = fy + 32.0f * sy; *z = fz;
+}
+
+#include "stub_ped.h"
+#include "ped_signatures.h"
+const unsigned char *mods_ped_stub(int *len) { *len = (int)sizeof ped_switch_code; return ped_switch_code; }
+
+static int ped_result(Mod *m, const char *text, int ok) {
+    snprintf(m->rtext, sizeof m->rtext, "%s", text); m->status = ST_ON;
+    mods_log("  %s", text); return ok ? 0 : -1;
+}
+
+/* Selection is read-only RPC; generation/identity and component checks are repeated
+ * inside the locked script-thread stub before the real reference is constructed. */
+static int ped_switch(Mod *m, uint32_t pid, int restore) {
+    Pack *p = m->pack;
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
+        return ped_result(m, "Build not verified", 0);
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof ped_signatures / sizeof ped_signatures[0]; i++) {
+        if (rpc_read(pid, p->base + ped_signatures[i].off, sig, sizeof sig) || memcmp(sig, ped_signatures[i].bytes, sizeof sig)) {
+            mods_log("  x ped helper signature differs at module offset %llX", (unsigned long long)ped_signatures[i].off);
+            return ped_result(m, "Ped build check failed", 0);
+        }
+    }
+    uint64_t player = 0, pool = 0, objects = 0, controls = 0; uint32_t h[2], mask = 0, ph = 0;
+    unsigned char P[0xa0], E[0xa0];
+    if (rpc_read(pid, p->base + PED_PLAYER, &player, 8) || !player || rpc_read(pid, player, P, sizeof P))
+        return ped_result(m, "No player in story mode", 0);
+    memcpy(&ph, P + 0x9c, 4);
+    if (rpc_read(pid, p->base + PED_POOL, &pool, 8) || !pool || rpc_read(pid, pool, &objects, 8) ||
+        rpc_read(pid, pool + 8, h, 8) || rpc_read(pid, pool + 0x20, &controls, 8) || rpc_read(pid, pool + 0x28, &mask, 4) ||
+        !objects || !controls || !mask || h[0] < sizeof E || h[0] > 0x10000 || !h[1] || h[1] > PED_MAX_CAP ||
+        (ph & 0x1ffff) >= h[1] || objects + (uint64_t)(ph & 0x1ffff) * h[0] != player || P[0x30] != 3)
+        return ped_result(m, "Ped pool invalid", 0);
+
+    struct { uint64_t ptr; uint32_t handle; float distance; } pick[8]; int npick = 0;
+    if (restore) {
+        if (p->ped_pid != pid || !p->ped_original)
+            return ped_result(m, "No original character saved", 0);
+        if (player == p->ped_original && ph == p->ped_original_handle)
+            return ped_result(m, "Already original character", 1);
+        pick[0].ptr = p->ped_original; pick[0].handle = p->ped_original_handle; pick[0].distance = 0; npick = 1;
+    } else {
+        float px, py, pz; pl_pos(P, &px, &py, &pz);
+        if (!pl_ok(px) || !pl_ok(py) || !pl_ok(pz)) return ped_result(m, "Player position invalid", 0);
+        uint32_t *state = malloc((size_t)h[1] * 4);
+        if (!state || rpc_read(pid, controls, state, h[1] * 4)) { free(state); return ped_result(m, "Ped pool unreadable", 0); }
+        for (unsigned i = 0; i < h[1]; i++) {
+            uint64_t ptr = objects + (uint64_t)i * h[0]; uint32_t handle = 0;
+            if (ptr == player || (~state[i] & mask) || rpc_read(pid, ptr, E, sizeof E)) continue;
+            memcpy(&handle, E + 0x9c, 4);
+            if (E[0x30] != 3 || (handle & 0x1ffff) != i || (state[i] & 0x7fe0000) != (handle & 0xfffe0000)) continue;
+            float x, y, z; pl_pos(E, &x, &y, &z);
+            if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z)) continue;
+            float dx = x - px, dy = y - py, dz = z - pz, d = dx * dx + dy * dy + dz * dz;
+            if (!(d <= 900.0f)) continue;
+            int k = npick;
+            if (k == 8) { if (d >= pick[7].distance) continue; k = 7; } else npick++;
+            while (k > 0 && d < pick[k - 1].distance) { pick[k] = pick[k - 1]; k--; }
+            pick[k].ptr = ptr; pick[k].handle = handle; pick[k].distance = d;
+        }
+        free(state);
+        if (!npick) return ped_result(m, "No nearby ped within 30 m", 0);
+    }
+    uint64_t cave = p->base + PED_CAVE;
+    if (sizeof ped_switch_code > PED_CAVE_LIMIT - PED_CAVE ||
+        ranges_overlap(cave, sizeof ped_switch_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_switch_code, p->nh_scave, SC_CAVE_LEN)) return ped_result(m, "Ped stub area invalid", 0);
+    if (p->cash_refresh && ranges_overlap(cave, sizeof ped_switch_code,
+        p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))
+        return ped_result(m, "Ped/cash stub overlap", 0);
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof ped_switch_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof ped_switch_code, s->pl_batch, sizeof vs_batch_code))))
+            return ped_result(m, "Ped/spawner stub overlap", 0);
+    }
+    if (vs_ensure_code(pid, cave, ped_switch_code, sizeof ped_switch_code, "experimental ped stub") || nc_ensure_script_hook(p, pid))
+        return ped_result(m, "Ped hook not installed", 0);
+    for (int i = 0; i < npick; i++) {
+        uint64_t a[4] = {p->base, pick[i].handle, player, pick[i].ptr}, out[8] = {0};
+        mods_log("  experimental ped target handle %X (%s), flags 0 0 0", pick[i].handle, restore ? "original" : "nearby");
+        /* Remember before dispatch too: an uncertain timeout can complete later.
+         * A rejected attempt leaves restore reporting "Already original". */
+        if (!restore && (!p->ped_original || p->ped_pid != pid)) {
+            p->ped_original = player; p->ped_original_handle = ph; p->ped_pid = pid;
+        }
+        if (nc_call(p, pid, cave, a, 4, 6, out, 5, 1)) return ped_result(m, "Ped call did not complete", 0);
+        if (out[0] == PED_SWITCH_OK && out[1] == player && out[2] == pick[i].ptr && out[3] == ph && out[4] == pick[i].handle) {
+            uint64_t actual = 0;
+            if (rpc_read(pid, p->base + PED_PLAYER, &actual, 8) || actual != pick[i].ptr)
+                return ped_result(m, "Player change unconfirmed", 0);
+            return ped_result(m, restore ? "Original character restored" : "Player changed (experimental)", 1);
+        }
+        mods_log("  ped refused: status %llu, detail %llu", (unsigned long long)out[0], (unsigned long long)out[5]);
+        if (out[0] == PED_COMPONENTS || out[0] == PED_STALE || out[0] == PED_IN_VEHICLE) continue;
+        return ped_result(m, out[0] == PED_REJECTED ? "Switch rejected by game" : "Ped validation failed", 0);
+    }
+    return ped_result(m, restore ? "Original unavailable/on vehicle" : "No compatible on-foot ped", 0);
 }
 
 /* 0 = moved, 1 = left where it is (logged why), -1 = the call did not run */
@@ -978,9 +1084,12 @@ static int ps_parse(Pack *p, Mod *m, JNode *j) {
     return 0;
 }
 
-static int ps_plausible(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
-
 static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
+    /* The old CREATE_PED interface consumes streaming scratch as arguments and
+     * returns a VM value object, not an entity reference. Never dispatch it. */
+    mods_log("  x model creation disabled: eboot VM creation interface is unresolved");
+    return vs_fail(m, VS_ERROR);
+#if 0 /* Historical implementation retained for comparison with the analysis. */
     Pack *p = m->pack; Mod *sm = NULL;
     int become = opts & 1, p3 = (opts >> 1) & 1, f2 = (opts >> 2) & 1, f3 = (opts >> 3) & 1, f4 = (opts >> 4) & 1;
     if (idx < 0 || idx >= m->nveh) return -1;
@@ -1039,6 +1148,7 @@ static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
     vs_phase(m, VS_IDLE);
     __sync_lock_release(&vs_active);
     return rc;
+#endif
 }
 
 /* ---------- invitem: كمية عنصر في مخزون اللاعب (الكاش والمخزن في GTA VI) ----------
@@ -1134,6 +1244,7 @@ void mod_refresh(Mod *m, uint32_t pid) {
         break; }
     case MT_VSPAWN: case MT_PSPAWN: m->status = ST_NA; break;   /* the result of the last spawn is in vs_result */
     case MT_NCALL:   /* most calls have no readable state; "read" names a read-only probe */
+        if (m->rkind && !strcmp(m->rkind, "experimental")) break; /* explicit action result, retained for the UI */
         m->status = ST_NA; m->rtext[0] = 0;
         if (m->rkind && !strcmp(m->rkind, "clock")) m->status = clock_state(pid, m->rtext, sizeof m->rtext);
         else if (m->rkind && !strcmp(m->rkind, "stamina")) {

@@ -26,14 +26,19 @@ const A = {
   vehVtable: BASE + 0x9A00000n, vehSetMatrix: BASE + 0x2345670n,
   nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
   cashStub: BASE + 0x8F69A00n,
+  pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
-const PED = HEAP + 0x1000n;
+const PED_POOL_HDR = HEAP + 0x70000n, PED_OBJECTS = HEAP + 0x71000n, PED_CONTROLS = HEAP + 0x76000n;
+const PED = PED_OBJECTS + 5n * 0x400n;
+const NEAR_PED = PED_OBJECTS + 6n * 0x400n;
 const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
 const PLAYER_POS = [-1234.5, 678.25, 12.0];
 const BATCH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_batch.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const CASH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const PED_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_ped.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const PED_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 
@@ -118,10 +123,21 @@ class MockPs5 {
       for (const set of sets) for (const e of set) if (e.off && !e.init) this.write(BASE + BigInt('0x' + e.offset), Buffer.from(e.off, 'hex'));
     }
     this.w64(A.got, REAL_PAD_READ);
+    for (const [addr, bytes] of PED_SIGS) this.write(addr, bytes);
+    if (o.pedWrongSignature) this.write(PED_SIGS[0][0], Buffer.from([0xcc]));
     this.write(A.nPlayerPedId, SC_ORIG);
     const cheats = [0, 0, 0x53775C0n, 0x5377AC0n, 0x5377D50n, 0, 0x53780C0n];
     cheats.forEach((v, i) => this.w64(A.cheatTable + BigInt(i * 8), v ? BASE + BigInt(v) + (o.badCheatTable ? 0x10n : 0n) : 0n));
     if (!o.noPlayer) { this.w64(A.playerPed, PED); this.w32(PED + 0x9Cn, PED_HANDLE); this.setEntityPos(PED, PLAYER_POS); this.write(PED + 0x50n, Buffer.from(new Float32Array([0, 1, 0]).buffer)); }
+    this.write(PED + 0x30n, Buffer.from([3]));
+    this.w64(A.pedPool, PED_POOL_HDR); this.w64(PED_POOL_HDR, PED_OBJECTS);
+    this.w32(PED_POOL_HDR + 8n, 0x400); this.w32(PED_POOL_HDR + 12n, 16);
+    this.w64(PED_POOL_HDR + 0x20n, PED_CONTROLS); this.w32(PED_POOL_HDR + 0x28n, 0x80000000);
+    this.w32(PED_CONTROLS + 5n * 4n, 0x80060000);
+    if (!o.pedNoNearby) {
+      this.w32(PED_CONTROLS + 6n * 4n, 0x80060000); this.w32(NEAR_PED + 0x9Cn, 0x60006);
+      this.write(NEAR_PED + 0x30n, Buffer.from([3])); this.setEntityPos(NEAR_PED, [PLAYER_POS[0] + 3, PLAYER_POS[1], PLAYER_POS[2]]);
+    }
     if (!o.noPool) { this.w64(A.vehPool, POOL_HDR); this.w64(POOL_HDR, POOL_OBJS); this.w32(POOL_HDR + 8n, POOL_STRIDE); this.w32(POOL_HDR + 0xCn, POOL_CAP); }
     this.w64(A.vehVtable + 0x178n, A.vehSetMatrix);
     this.w32(A.lastVeh, 0x00012345);
@@ -207,6 +223,22 @@ class MockPs5 {
   }
 
   native(fn, args) {
+    if (fn === A.pedStub) {
+      if (!this.read(fn, PED_STUB.length).equals(PED_STUB)) this.errors.push('ped stub bytes differ');
+      if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('ped switch dispatch differs');
+      const old = this.u64(A.playerPed), handle = Number(args[1]), target = PED_OBJECTS + BigInt(handle & 0x1ffff) * 0x400n;
+      const oldHandle = this.u32(old + 0x9Cn);
+      let result = 1n;
+      if (old !== args[2]) result = 2n;
+      else if (this.opts.pedStaleTarget || target !== args[3] || this.u32(target + 0x9Cn) !== handle || !(this.u32(PED_CONTROLS + BigInt(handle & 0x1ffff) * 4n) & 0x80000000)) result = 4n;
+      else if (this.opts.pedNoComponents) result = 5n;
+      else if (this.opts.pedWrongRef) result = 6n;
+      else if (this.opts.pedReject) result = 7n;
+      else if (this.opts.pedInVehicle) result = 8n;
+      this.calls.push({ fn: 'PedSwitch', thread: this.thread, handle, result, target, old });
+      if (result === 1n) this.w64(A.playerPed, target);
+      return [result, old, target, BigInt(oldHandle), args[1], 0n];
+    }
     if (fn === A.cashStub) {
       if (!this.read(fn, CASH.length).equals(CASH)) { this.errors.push('cash redraw stub bytes differ'); return [0n]; }
       if (this.thread !== 'script') this.errors.push('cash redraw called outside the script thread');
@@ -241,16 +273,7 @@ class MockPs5 {
       if (this.coordsFormat === 'packed') PLAYER_POS.forEach((v, i) => b.writeFloatLE(v, i * 4)); else PLAYER_POS.forEach((v, i) => b.writeFloatLE(v, i * 8));
       return [b.readBigUInt64LE(0), b.readBigUInt64LE(8), b.readBigUInt64LE(16)];
     }
-    if (fn === A.nCreatePed) {
-      const hash = args[0].toString(16).toUpperCase().padStart(16, '0');
-      const pb = Buffer.alloc(16); pb.writeBigUInt64LE(args[1], 0); pb.writeBigUInt64LE(args[2], 8);
-      const pos = [pb.readFloatLE(0), pb.readFloatLE(4), pb.readFloatLE(8)];
-      if (this.thread !== 'script') this.errors.push('CREATE_PED called from the pad thread (crashes the real game)');
-      const model = this.models.get(hash);
-      if (model === undefined || ![...this.requests.values()].some((r) => r.model === model && Date.now() - r.t0 >= this.loadMs)) this.errors.push(`CREATE_PED before the model was loaded (${hash})`);
-      this.peds.push({ hash, pos, heading: args[3], p3: args[4] });
-      return this.createFails ? [0n, 0n] : [BigInt(0x60100 + this.peds.length), 0n];
-    }
+    if (fn === A.nCreatePed) { this.errors.push('unresolved CREATE_PED must never be dispatched'); return [0n]; }
     if (fn === A.nChangePlayerPed) {
       if (this.thread !== 'script') this.errors.push('CHANGE_PLAYER_PED called from the pad thread');
       this.switched.push({ player: args[0], ent: args[1], flags: args.slice(3, 6) });
