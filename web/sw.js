@@ -1,6 +1,6 @@
 // Service worker: keeps the page shell so the app opens instantly; never caches /api/.
 // Browsers only run this on a secure origin (https or localhost), not on http://<console IP>.
-const CACHE = 'vi-remote-v1';
+const CACHE = 'vi-web-menu-v2';
 const SHELL = ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {

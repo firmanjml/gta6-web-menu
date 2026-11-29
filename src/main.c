@@ -1,6 +1,6 @@
-/* main.c: GTA VI Live Remote.
+/* main.c: GTA VI Web Menu.
  *
- * A web remote for GTA VI story mode on a jailbroken PS5 (PPSA38500 01.002.001). It runs ON the console
+ * A web mod menu for GTA VI story mode on a jailbroken PS5 (PPSA38500 01.002.001). It runs ON the console
  * as a payload: load ps5debug (ps5debug-NG) first, then this payload, then open http://<PS5 IP>:8744 on a
  * phone. The page shows the GTA VI Live Mods cards plus a vehicle spawner; this program applies them
  * through ps5debug on 127.0.0.1:744.
@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stderr, NULL, _IOLBF, 0);
 
-    /* usage (Linux): gta6-live-remote [ps5-ip] [http-port]. On the PS5 there are no arguments. */
+    /* usage (Linux): gta6-web-menu [ps5-ip] [http-port]. On the PS5 there are no arguments. */
     const char *host = "127.0.0.1"; int port = DEFAULT_PORT;
 #ifdef __PROSPERO__
     const char *platform = "ps5";

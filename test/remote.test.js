@@ -1,4 +1,4 @@
-// End-to-end tests: the real Linux build of the remote (dist/gta6-live-remote) talking to the mock
+// End-to-end tests: the real Linux build of the remote (dist/gta6-web-menu) talking to the mock
 // console (test/mock_ps5.js) over the ps5debug protocol, driven through the same HTTP API the page uses.
 // Run with: make test
 'use strict';
@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { MockPs5, A, THUNK } = require('./mock_ps5.js');
 
-const BIN = path.join(__dirname, '..', 'dist', 'gta6-live-remote');
+const BIN = path.join(__dirname, '..', 'dist', 'gta6-web-menu');
 const SPAWNER = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'vehicle_spawner.json'), 'utf8')).mods[0];
 const hashOf = (model) => SPAWNER.vehicles.find((v) => v.model === model).hash;
 const H = { heli: hashOf('annihilator'), boat: hashOf('jetmax'), bike: hashOf('sanchez'), bus: hashOf('airbus'), amb: hashOf('ambulance') };
@@ -276,7 +276,7 @@ test('API guards: POST needs the custom header; game not running is reported', a
   assert.equal((await r.spawnVeh(H.heli)).status, 409);   // not connected
   assert.equal((await r.post('/api/connect?host=example.com')).status, 400);
   const page = await fetch(r.url + '/');
-  assert.equal(page.status, 200); assert.match(await page.text(), /GTA VI Live Remote/);
+  assert.equal(page.status, 200); assert.match(await page.text(), /GTA VI Web Menu/);
   for (const p of ['/app.js', '/style.css', '/manifest.webmanifest', '/sw.js', '/icon.svg', '/icon-192.png', '/icon-512.png'])
     assert.equal((await fetch(r.url + p)).status, 200, p);
   assert.equal((await fetch(r.url + '/../etc/passwd')).status, 404);
@@ -294,7 +294,7 @@ test('a second instance on the same port replaces the first (payload sent twice)
   const second = spawn(BIN, ['127.0.0.1', port], { env: { ...process.env, GTA6_DEBUG_PORT: String(r.mock.port) }, stdio: 'ignore' });
   await new Promise((res) => r.proc.once('exit', res));
   let ok = false;
-  for (let i = 0; i < 100 && !ok; i++) { try { ok = (await r.state()).app.name === 'GTA VI Live Remote'; } catch { await sleep(50); } }
+  for (let i = 0; i < 100 && !ok; i++) { try { ok = (await r.state()).app.name === 'GTA VI Web Menu'; } catch { await sleep(50); } }
   assert.ok(ok, 'the new instance took over the port');
   second.kill('SIGKILL'); await new Promise((res) => second.once('exit', res));
   await r.stop();

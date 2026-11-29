@@ -1,10 +1,10 @@
-# GTA VI Live Remote
+# GTA VI Web Menu
 
-A phone remote for **GTA VI story mode** on a jailbroken **PS5**. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` on your phone and you get the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) cards plus a **vehicle spawner**. No PC stays in the loop.
+A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**. No PC stays in the loop.
 
 | | |
 |---|---|
-| Game | GTA VI, PS5 **PPSA38500 v01.002.001** only. Other versions are detected and every card is blocked |
+| Game | GTA VI, PS5 **PPSA38500 v01.002.001** only. Other versions are detected and every option is blocked |
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
@@ -16,16 +16,18 @@ A phone remote for **GTA VI story mode** on a jailbroken **PS5**. It runs on the
 
 1. Start GTA VI and load into story mode.
 2. Send **ps5debug-NG** to the console and wait for its notification.
-3. Send `gta6-live-remote.elf` to the ELF loader (port 9021). A notification shows the address.
-4. Open `http://<PS5 IP>:8744` on your phone. The remote connects to ps5debug by itself; if the game was not running yet, press **Connect**.
+3. Send `gta6-web-menu.elf` to the ELF loader (port 9021). A notification shows the address.
+4. Open `http://<PS5 IP>:8744` on your phone. The menu connects to ps5debug by itself; if the game was not running yet, open **Connection** and press **Connect**.
 
-Connecting only reads. Nothing is written to the game until you press a card button.
+Connecting only reads. Nothing is written to the game until you pick an option.
+
+The page is one menu panel: tap a row to open a submenu, toggle an option or run it; the footer describes the highlighted row. With a keyboard: Up/Down move, Enter selects, Backspace goes back.
 
 Sending the payload again replaces the running copy.
 
 ## Vehicle spawner
 
-Pick one of 254 vehicles (search by name), press **Spawn**. The card shows the phase and a timer while the model loads, then one of:
+Open **Vehicle Spawner**, pick one of 254 vehicles (search by name) and press **Spawn**. The footer shows the phase and a timer while the model loads, then one of:
 
 | Result | Meaning |
 |---|---|
@@ -47,7 +49,7 @@ The model-loading sequence is the one in XeMo's Basic Menu (`src/Engine.cpp`):
 2. `StreamRequest` the model.
 3. Poll `StreamReadyA` and `StreamReadyB` every 100 ms, for at most 6 s.
 4. When both pass: set the "last cheat vehicle" handle to none (so the previous vehicle stays), then call the game's own cheat spawn `SpawnVehicle(hash)`, which places the vehicle next to the player.
-5. `StreamRelease` the request. This runs after a spawn, after a timeout, and after an error if the game still answers. If the remote dies in between, the next spawn releases the leftover request first.
+5. `StreamRelease` the request. This runs after a spawn, after a timeout, and after an error if the game still answers. If the menu program dies in between, the next spawn releases the leftover request first.
 
 Before step 2 it repeats Basic Menu's own checks (cheat-table entries, player present), on top of Live Mods' game-build check.
 
@@ -63,11 +65,11 @@ The spawn needs three things that have no such handler:
 
 What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods already does this for one fixed function (the 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
 
-## Cards from Live Mods
+## Options from Live Mods
 
 Frame rate (30 / 60 / 120 + FPS counter), cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level, fix vehicle, vehicle invincible, engine, weather, no vignette, no depth of field, no lens flare. They behave as in Live Mods v1.1; see its README.
 
-Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the remote on port 755, on the console itself.
+Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
 ## Notes
 
@@ -75,7 +77,7 @@ Cash and stash use a debugger breakpoint the first time. ps5debug then connects 
 - Live Mods v1.1 has no automatic online check, only the game-build check and this notice; that is unchanged here. Basic Menu's PSN-reachability lock runs inside the game process and could not be reproduced over ps5debug. Do not use this online.
 - **Anyone on your network can open the page**, just as anyone on your network can already reach ps5debug. Do not forward the port to the internet.
 - **"Add to Home Screen" gives you an icon, not a full install.** The page is plain HTTP on a LAN address, so browsers will not run its service worker or offer "Install app". Run the Linux build behind HTTPS (for example `tailscale serve 8744`) if you want a real installable PWA.
-- A browser cannot talk to ps5debug directly (it speaks raw TCP), which is why the remote exists. Hosting the page on Vercel or similar cannot work for the same reason.
+- A browser cannot talk to ps5debug directly (it speaks raw TCP), which is why the payload exists. Hosting the page on Vercel or similar cannot work for the same reason.
 
 ## Run it on a PC instead
 
@@ -83,7 +85,7 @@ The same program builds for Linux and relays from a PC, Raspberry Pi or NAS:
 
 ```sh
 make linux
-./dist/gta6-live-remote 192.168.1.20        # the PS5's IP; page on http://<this machine>:8744
+./dist/gta6-web-menu 192.168.1.20        # the PS5's IP; page on http://<this machine>:8744
 ```
 
 Cash and stash need the console to reach this machine on TCP 755.
@@ -92,10 +94,10 @@ Cash and stash need the console to reach this machine on TCP 755.
 
 ```sh
 # PS5 payload: needs clang, lld and the ps5-payload-sdk (github.com/ps5-payload-dev/sdk, release zip)
-make ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk       # -> dist/gta6-live-remote.elf
+make ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk       # -> dist/gta6-web-menu.elf
 make send PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk PS5_HOST=192.168.1.20
 
-make linux                                           # -> dist/gta6-live-remote
+make linux                                           # -> dist/gta6-web-menu
 make test                                            # needs Node.js 20+
 ```
 
@@ -114,11 +116,11 @@ make test                                            # needs Node.js 20+
 
 ## What was tested
 
-`make test` runs 23 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the remote does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 23 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
 - The call stub's exact bytes are executed natively on x86-64 (same calling convention as the PS5): all 8 arguments arrive, the stack is aligned, the return value is stored.
 - Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
-- Timeout, unknown model, paused game, pause in the middle of a load, remote killed mid-spawn: nothing is spawned by mistake and no model request is left behind.
+- Timeout, unknown model, paused game, pause in the middle of a load, menu program killed mid-spawn: nothing is spawned by mistake and no model request is left behind.
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
