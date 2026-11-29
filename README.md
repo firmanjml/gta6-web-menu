@@ -2,6 +2,12 @@
 
 A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**. No PC stays in the loop.
 
+| Main menu | Vehicle Spawner | Player |
+|---|---|---|
+| ![Main menu](docs/menu-main.png) | ![Vehicle Spawner](docs/menu-vehicle-spawner.png) | ![Player options](docs/menu-player.png) |
+
+Screenshots from a phone connected to a PS5 on firmware 10.60.
+
 | | |
 |---|---|
 | Game | GTA VI, PS5 **PPSA38500 v01.002.001** only. Other versions are detected and every option is blocked |
