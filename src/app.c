@@ -316,7 +316,7 @@ static const char *result_name(int r) {
     switch (r) {
     case VS_OK: return "ok"; case VS_OK_UNCONFIRMED: return "unconfirmed"; case VS_TIMEOUT: return "timeout";
     case VS_UNKNOWN_MODEL: return "unknown_model"; case VS_NOT_IN_GAME: return "not_in_game"; case VS_BUILD_MISMATCH: return "build_mismatch";
-    case VS_NOT_PICKED_UP: return "not_picked_up"; case VS_ERROR: return "error"; case VS_BUSY: return "busy";
+    case VS_NOT_PICKED_UP: return "not_picked_up"; case VS_ERROR: return "error"; case VS_BUSY: return "busy"; case VS_OK_FLOATING: return "floating";
     }
     return "none";
 }

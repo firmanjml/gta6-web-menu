@@ -33,6 +33,7 @@ void (*mods_log)(const char *fmt, ...) = nolog;
 static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
+const unsigned char *mods_vs_batch(int *len);
 static int ps_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
 static int vs_ensure_thunk(Mod *m, uint32_t pid);
@@ -605,8 +606,21 @@ static int vs_parse(Pack *p, Mod *m, JNode *j) {
         if (idx < 0 || idx > 15 || !fn) return 1;
         m->vs_check[m->vs_ncheck].index = idx; m->vs_check[m->vs_ncheck].fn = p->base + fn; m->vs_ncheck++;
     }
-    if (json_str(j, "native_player_ped_id", NULL)) m->vs_n_ped_id = p->base + parse_hex_u64(json_str(j, "native_player_ped_id", "0"));
-    if (json_str(j, "native_get_entity_coords", NULL)) m->vs_n_coords = p->base + parse_hex_u64(json_str(j, "native_get_entity_coords", "0"));
+    JNode *pl = json_get(j, "place");   /* optional: move the spawned vehicle to the ground in front of the player */
+    if (pl) {
+        static const char *pk[] = { "batch", "table", "vehicle_pool", "script_lock", "lock_fn", "unlock_fn", "veh_physics", "veh_physics_sync" };
+        uint64_t *pd[] = { &m->pl_batch, &m->pl_table, &m->pl_pool, &m->pl_lock, &m->pl_lockfn, &m->pl_unlockfn, &m->pl_phys, &m->pl_sync };
+        for (int i = 0; i < 8; i++) {
+            uint64_t v = parse_hex_u64(json_str(pl, pk[i], "0"));
+            if (!v) { mods_log("! %s: place needs \"%s\"", m->name, pk[i]); return 1; }
+            *pd[i] = p->base + v;
+        }
+        m->pl_vt_set = parse_hex_u64(json_str(pl, "vt_set_matrix", "0"));
+        m->pl_dist = (float)json_num(pl, "distance", 6); m->pl_lift = (float)json_num(pl, "lift", 0.5);
+        int blen; mods_vs_batch(&blen);
+        if (!m->pl_vt_set || ranges_overlap(m->pl_batch, blen, m->vs_thunk, VS_THUNK_LEN) || ranges_overlap(m->pl_batch, blen, p->nh_cave, 85) ||
+            (p->nh_scave && ranges_overlap(m->pl_batch, blen, p->nh_scave, 91))) { mods_log("! %s: bad place block", m->name); return 1; }
+    }
     m->vs_timeout = (int)json_num(j, "timeout_ms", 6000);
     if (m->vs_timeout < 500 || m->vs_timeout > 60000) return 1;
     JNode *vl = json_get(j, "vehicles");
@@ -689,19 +703,78 @@ static int vs_release(Mod *m, uint32_t pid, uint64_t scr) {
     return rpc_write_raw(pid, scr, z, sizeof z) != 0 ? -1 : 0;
 }
 
-/* After a spawn: log what is needed to work on the spawn position (the game's cheat spawn picks it, not this
- * tool). Two natives the DB marks as confirmed live, PLAYER_PED_ID and GET_ENTITY_COORDS; read only. Lines carry
- * no "0x" so they reach the page log. Failures here never change the spawn result. */
-static void vs_report(Mod *m, uint32_t pid, uint64_t ped, uint32_t handle, uint32_t veh) {
-    Pack *p = m->pack; uint64_t ref[4] = {0}, pos[4] = {0}, none[1] = {0};
-    if (!m->vs_n_ped_id || !m->vs_n_coords) return;
-    if (nc_call(p, pid, m->vs_n_ped_id, none, 0, 2, ref, 1, 1) != 0) return;
-    mods_log("  info: ped ref %016llX %016llX, ped handle %08X, vehicle handle %08X", (unsigned long long)ref[0], (unsigned long long)ref[1], handle, veh);
-    uint64_t a[3] = { ref[0], ref[1], 1 };
-    if (nc_call(p, pid, m->vs_n_coords, a, 3, 3, pos, 1, 1) != 0) return;
-    float f[4]; memcpy(f, pos, 16);
-    mods_log("  info: player coords raw %016llX %016llX %016llX (as floats %.2f %.2f %.2f %.2f)", (unsigned long long)pos[0], (unsigned long long)pos[1], (unsigned long long)pos[2], f[0], f[1], f[2], f[3]);
-    (void)ped;
+/* ---------- placing a spawned vehicle ----------
+ * The game's cheat spawn leaves the vehicle hanging in the air above the player (seen on a console). This moves it
+ * to the ground in front of the player, the way Basic Menu v1.1 moves entities (src/Engine.cpp: ResolveVehicle,
+ * GetPos, SetPos):
+ *   vehicle object = pool base + (handle & 0x1FFFF) * stride, checked by its handle at +0x9C     (memory reads)
+ *   position       = floats at +0x70/+0x74/+0x78, x and y relative to 32 m sectors (int16 at +0x7C/+0x7E)
+ *   move           = lock(script lock); vtable[0x178](entity, matrix, 1, 1, 0);
+ *                    physics = VehPhysics(handle); if (physics) VehPhysicsSync(physics); unlock
+ * The lock, the three calls and the unlock have to happen in one game-thread visit, so they go through the batch
+ * stub (tools/stub/batch.c): the call table sits in unused bss, the 64-byte matrix in mailbox arg slots 8..15.
+ * Runs after the model request was released (it needs those arg slots). If anything does not look as expected,
+ * nothing is called and the vehicle simply stays where the game put it. */
+#include "stub_batch.h"
+const unsigned char *mods_vs_batch(int *len) { *len = (int)sizeof vs_batch_code; return vs_batch_code; }
+
+static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code, int len, const char *what) {
+    unsigned char cur[256];
+    if (len > (int)sizeof cur || rpc_read(pid, addr, cur, len) != 0) { mods_log("  x %s: area not readable", what); return -1; }
+    if (!memcmp(cur, code, len)) return 0;
+    for (int i = 0; i < len; i++) if (cur[i]) { mods_log("  x %s: the area is not empty (another patch?) - nothing written", what); return -1; }
+    if (rpc_write_verified(pid, addr, code, len) != 0) { mods_log("  x %s: writing failed", what); return -1; }
+    mods_log("  %s installed (%d bytes)", what, len);
+    return 0;
+}
+
+static int pl_ok(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
+static void pl_pos(const unsigned char *ent, float *x, float *y, float *z) {   /* ent = the first 0xA0 bytes of an entity */
+    float fx, fy, fz; int16_t sx, sy;
+    memcpy(&fx, ent + 0x70, 4); memcpy(&fy, ent + 0x74, 4); memcpy(&fz, ent + 0x78, 4); memcpy(&sx, ent + 0x7C, 2); memcpy(&sy, ent + 0x7E, 2);
+    *x = fx + 32.0f * sx; *y = fy + 32.0f * sy; *z = fz;
+}
+
+/* 0 = moved, 1 = left where it is (logged why), -1 = the call did not run */
+static int vs_place(Mod *m, uint32_t pid, uint64_t ped, uint32_t vh) {
+    Pack *p = m->pack;
+    if (!m->pl_batch) return 1;
+    uint64_t pool = 0, pbase = 0; uint32_t hdr[2] = {0}; unsigned char E[0xA0], P[0xA0];
+    if (rpc_read(pid, m->pl_pool, &pool, 8) != 0 || !pool || rpc_read(pid, pool, &pbase, 8) != 0 || rpc_read(pid, pool + 8, hdr, 8) != 0) { mods_log("  - not moved: vehicle pool not readable"); return 1; }
+    uint32_t stride = hdr[0], cap = hdr[1], slot = vh & 0x1FFFF, h2 = 0;
+    if (!pbase || !stride || stride > 0x10000 || slot >= cap) { mods_log("  - not moved: vehicle handle outside the pool"); return 1; }
+    uint64_t veh = pbase + (uint64_t)slot * stride, vt = 0, setfn = 0;
+    if (rpc_read(pid, veh, E, sizeof E) != 0) { mods_log("  - not moved: vehicle object not readable"); return 1; }
+    memcpy(&h2, E + 0x9C, 4); memcpy(&vt, E, 8);
+    if (h2 != vh) { mods_log("  - not moved: the pool slot does not hold this vehicle"); return 1; }
+    int ncalls = E[0x30] == 2 ? 3 : 1;   /* Basic Menu syncs the vehicle physics only for entity type 2 */
+    if (vt < p->base || vt >= p->nh_mb || rpc_read(pid, vt + m->pl_vt_set, &setfn, 8) != 0 || setfn < p->base + 0x1000 || setfn >= p->nh_cave) { mods_log("  - not moved: unexpected vehicle function table"); return 1; }
+    if (rpc_read(pid, ped, P, sizeof P) != 0) { mods_log("  - not moved: player not readable"); return 1; }
+
+    float px, py, pz, vx, vy, vz, fwd[3], M[16];
+    pl_pos(P, &px, &py, &pz); pl_pos(E, &vx, &vy, &vz); memcpy(fwd, P + 0x50, 12); memcpy(M, E + 0x40, 64);
+    float len2 = fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2];
+    if (!pl_ok(px) || !pl_ok(py) || !pl_ok(pz) || !pl_ok(vx) || !pl_ok(vy) || !pl_ok(vz) || !(len2 > 0.5f && len2 < 1.5f)) { mods_log("  - not moved: positions do not look right"); return 1; }
+    float tx = px + m->pl_dist * fwd[0], ty = py + m->pl_dist * fwd[1], tz = pz + m->pl_lift;
+    int sx = (int)(tx / 32.0f), sy = (int)(ty / 32.0f); int16_t s16[2] = { (int16_t)sx, (int16_t)sy };
+    M[12] = tx - 32.0f * sx; M[13] = ty - 32.0f * sy; M[14] = tz; memcpy(&M[15], s16, 4);
+    mods_log("  vehicle is at %.1f %.1f %.1f, you are at %.1f %.1f %.1f", vx, vy, vz, px, py, pz);
+
+    if (vs_ensure_code(pid, m->pl_batch, vs_batch_code, (int)sizeof vs_batch_code, "batch stub") != 0) return 1;
+    uint64_t T[21] = { setfn, veh, p->nh_mb + 0x80, 1, 1, 0, 0,           /* set matrix (entity, matrix, 1, 1, 0) */
+                       m->pl_phys, vh, 0, 0, 0, 0, 0,                     /* physics = VehPhysics(handle) */
+                       m->pl_sync, 0, 0, 0, 0, 0, 3 };                    /* VehPhysicsSync(physics), skipped when null */
+    if (rpc_write_verified(pid, m->pl_table, T, sizeof T) != 0) { mods_log("  - not moved: could not write the call table"); return 1; }
+    uint64_t a[16] = { m->pl_table, (uint64_t)ncalls, m->pl_lock, m->pl_lockfn, m->pl_unlockfn, 0, 0, 0 }, out[4] = {0};
+    memcpy(&a[8], M, 64);
+    int cr = nc_call(p, pid, m->pl_batch, a, 16, 2, out, 1, 0);
+    /* the matrix sat in the arg slots the model request uses as scratch: clear them, so the next spawn cannot
+     * mistake matrix bytes for a leftover request */
+    { unsigned char z[VS_SCR_LEN] = {0}; if (rpc_connected()) rpc_write_raw(pid, p->nh_mb + VS_SCRATCH, z, sizeof z); }
+    if (cr != 0) return -1;
+    Sleep(200);
+    if (rpc_read(pid, veh, E, sizeof E) == 0) { pl_pos(E, &vx, &vy, &vz); mods_log("  ✓ moved in front of you: now at %.1f %.1f %.1f (%d calls ran)", vx, vy, vz, (int)out[1]); }
+    return 0;
 }
 
 /* Steps 1-5 of the model load, shared by the vehicle spawner (sm == m) and the ped card (sm = the spawner card,
@@ -778,7 +851,7 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
     if (idx < 0 || idx >= m->nveh) return -1;
     if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
     VehModel *vm = &m->veh[idx];
-    int rc = -1; uint64_t ped = 0; uint32_t handle = 0;
+    int rc = -1; uint64_t ped = 0; uint32_t handle = 0, placed_h = VS_NO_HANDLE;
     m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
     vs_phase(m, VS_PREPARING);
     mods_log("  vehicle: %s", vm->display ? vm->display : vm->model);
@@ -795,12 +868,17 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
             for (int i = 0; i < 6 && now == VS_NO_HANDLE; i++) { if (rpc_read(pid, m->vs_lastveh, &now, 4) != 0) break; if (now == VS_NO_HANDLE) Sleep(100); }
             m->vs_result = now != VS_NO_HANDLE ? VS_OK : VS_OK_UNCONFIRMED;
             mods_log(now != VS_NO_HANDLE ? "  ✓ spawned after %u ms" : "  ? spawn call ran after %u ms, but the game did not record a new vehicle", m->vs_ms);
-            rc = 0;
-            vs_report(m, pid, ped, handle, now);
+            rc = 0; placed_h = now;
         }
         if (broken) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
     }
     if (ld >= -1) vs_finish(m, m, pid);   /* 7. release */
+    /* 8. bring the vehicle down in front of the player (after the release: it uses the same mailbox slots) */
+    if (rc == 0 && placed_h != VS_NO_HANDLE && rpc_connected()) {
+        int pr = vs_place(m, pid, ped, placed_h);
+        if (pr > 0) m->vs_result = VS_OK_FLOATING;
+        else if (pr < 0) { mods_log("  - the move call did not run"); m->vs_result = VS_OK_FLOATING; }
+    }
     vs_phase(m, VS_IDLE);
     __sync_lock_release(&vs_active);
     return rc;

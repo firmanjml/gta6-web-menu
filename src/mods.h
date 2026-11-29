@@ -15,7 +15,7 @@ typedef struct { char *name; MemE *mem; int nmem; NStep *ns; int nns; MemE *afte
 /* vehicle spawner (vspawn): progress and result of the last spawn */
 enum { VS_IDLE, VS_PREPARING, VS_LOADING, VS_SPAWNING, VS_RELEASING };
 enum { VS_NONE, VS_OK, VS_OK_UNCONFIRMED, VS_TIMEOUT, VS_UNKNOWN_MODEL, VS_NOT_IN_GAME, VS_BUILD_MISMATCH,
-       VS_NOT_PICKED_UP, VS_ERROR, VS_BUSY };
+       VS_NOT_PICKED_UP, VS_ERROR, VS_BUSY, VS_OK_FLOATING };   /* OK_FLOATING = spawned, but could not be moved to the ground */
 typedef struct { const char *model, *display, *group; uint64_t hash; } VehModel;   /* vehicle or ped model */
 
 typedef struct Pack {
@@ -45,6 +45,7 @@ typedef struct Mod {
     VehModel *veh; int nveh;
     uint64_t vs_thunk, vs_spawn, vs_request, vs_ready_a, vs_ready_b, vs_release, vs_ctx, vs_archetypes, vs_lastveh, vs_player, vs_cheat_table;
     struct { int index; uint64_t fn; } vs_check[8]; int vs_ncheck;
+    uint64_t pl_batch, pl_table, pl_pool, pl_lock, pl_lockfn, pl_unlockfn, pl_phys, pl_sync, pl_vt_set; float pl_dist, pl_lift;   /* vspawn "place" block */
     uint64_t ps_n_create, ps_n_change;   /* pspawn: CREATE_PED, CHANGE_PLAYER_PED */
     uint64_t vs_n_ped_id, vs_n_coords;   /* optional natives for the after-spawn report */
     int vs_timeout;                 /* ms to wait for the model */
@@ -64,7 +65,8 @@ void mod_refresh(Mod *m, uint32_t pid);
 int  mod_apply(Mod *m, uint32_t pid, int opt, double value);
 int  mod_remove(Mod *m, uint32_t pid);
 uint32_t joaat(const char *s);
-const unsigned char *mods_vs_thunk(int *len);   /* the spawner call stub bytes (for the test that executes them) */
+const unsigned char *mods_vs_thunk(int *len);
+const unsigned char *mods_vs_batch(int *len);   /* the batch stub bytes (tools/stub/batch.c) */   /* the spawner call stub bytes (for the test that executes them) */
 int  mods_load_text(const char *txt, const char *name);
 int  mods_export_onionhen(const char *path, int *count);
 const char *mod_status_text(Mod *m, char *buf, int len);

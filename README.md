@@ -9,9 +9,10 @@ A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from y
 | Phone | Any current browser on the same network |
 
 > **Status: early.** Console reports so far come from one PS5 on firmware 10.60 with ps5debug-NG 1.3.2:
-> the menu loads, connects and confirms the game build, and the vehicle spawner spawns vehicles, but they
-> appear **above the player and stay in the air** (see [Known issues](#known-issues)). Most other options
-> were checked against a simulated console only (see [What was tested](#what-was-tested)). Save first.
+> the menu loads, connects and confirms the game build, and the vehicle spawner spawns vehicles. The game
+> left them hanging above the player; v0.3.0 moves them to the ground in front of you, which is **not yet
+> confirmed on a console**. Most other options were checked against a simulated console only
+> (see [What was tested](#what-was-tested)). Save first.
 
 ## Use it
 
@@ -32,7 +33,8 @@ Open **Vehicle Spawner**, pick one of 254 vehicles (search by name) and press **
 
 | Result | Meaning |
 |---|---|
-| Spawned … next to you | The game recorded a new vehicle |
+| Spawned … in front of you | The game recorded a new vehicle and it was moved to the ground 6 m in front of you |
+| Spawned …, but it could not be moved to the ground | The vehicle exists but is still where the game put it (in the air above you). The log says why |
 | Spawn call ran, but the game did not report a new vehicle | The call completed; look around you |
 | … did not load within 6 s | Nothing spawned, the model request was released. Try again |
 | This game build has no model for … | The model is not in the game's model table |
@@ -51,6 +53,7 @@ The model-loading sequence is the one in XeMo's Basic Menu (`src/Engine.cpp`):
 3. Poll `StreamReadyA` and `StreamReadyB` every 100 ms, for at most 6 s.
 4. When both pass: set the "last cheat vehicle" handle to none (so the previous vehicle stays), then call the game's own cheat spawn `SpawnVehicle(hash)`, which places the vehicle next to the player.
 5. `StreamRelease` the request. This runs after a spawn, after a timeout, and after an error if the game still answers. If the menu program dies in between, the next spawn releases the leftover request first.
+6. Move the vehicle. The cheat spawn leaves it hanging in the air above the player, so the menu looks the new vehicle up in the game's vehicle pool by its handle and sets its position to 6 m in front of the player, the way Basic Menu v1.1 moves entities (script lock, set-matrix call, vehicle physics sync). If anything about the vehicle or the player does not look as expected, nothing is called and the result says the vehicle is still in the air.
 
 Before step 2 it repeats Basic Menu's own checks (cheat-table entries, player present), on top of Live Mods' game-build check.
 
@@ -64,7 +67,9 @@ The spawn needs three things that have no such handler:
 - **The release.** No release native is named in the DB. Basic Menu calls the internal `StreamRelease(u16*)`.
 - **The request and ready checks**, as Basic Menu does them: ordinary functions, `StreamRequest` with 8 arguments (two on the stack).
 
-What had to change: one more code stub. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods does the same for one fixed function (its 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+What had to change: code stubs. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods does the same for one fixed function (its 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+
+Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
 
 ## Ped models (spawn animals, change character): not available
 
@@ -76,7 +81,7 @@ The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`
 
 ## Known issues
 
-- **Spawned vehicles float above the player.** The position is chosen by the game's own cheat spawn function, which this menu calls the way Basic Menu does; the menu does not set coordinates. After each spawn the log now shows two `info:` lines (player reference, vehicle handle, player coordinates). They are what is needed to move the vehicle to the ground in a later version.
+- **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
 - **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
 - **Wanted level → None** left red stars on a console when it used Live Mods' native call. It now calls the internal function Basic Menu uses (`SetPlayerWanted(ped, 0, 1, 1, 1)`) through the call stub. Not yet confirmed on a console.
 
@@ -131,13 +136,15 @@ make test                                            # needs Node.js 20+
 | `defs/ped_spawner.json` | Ped model card (switched off: crashes the game): natives and 610 model names from the native DB |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
-| `test/` | Simulated console, end-to-end tests, call-stub test |
+| `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
+| `test/` | Simulated console, end-to-end tests, native stub tests |
 
 ## What was tested
 
-`make test` runs 29 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 32 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
-- The call stub's exact bytes are executed natively on x86-64 (same calling convention as the PS5): all 8 arguments arrive, the stack is aligned, the return value is stored.
+- Both stubs' exact bytes are executed natively on x86-64 (same calling convention as the PS5): all arguments arrive, the stack is aligned, results are stored and chained, the lock is taken and released.
+- Placement: the vehicle ends up 6 m in front of the player with the lock held during the move; a missing pool, a missing handle or a paused game leave it alone and say so.
 - Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
 - Timeout, unknown model, paused game, pause in the middle of a load, menu program killed mid-spawn: nothing is spawned by mistake and no model request is left behind.
 - Duplicate requests are refused; the page keeps answering during a slow load.
@@ -167,7 +174,7 @@ If step 4 crashes the game, the cause is most likely the call stub's location or
 This project is built on other people's work:
 
 - **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and the card definitions other than the spawner, ped and extras files come from Live Mods v1.1.
-- **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) (also at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src)). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu. Vehicle display names, ped model names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
+- **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) and its later version at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu; the way a spawned vehicle is found and moved (vehicle pool, script lock, set-matrix, physics sync) comes from Basic Menu v1.1. Vehicle display names, ped model names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
 - **ZiZc3**: [VI-Patch](https://github.com/ZiZc3/VI-Patch), whose approach of running code inside script native handlers Live Mods' script-thread hook follows.
 - The **ps4debug / ps5debug / ps5debug-NG** authors, for the debugger payload and its protocol documentation. ps5debug-NG is a separate payload and is not included here.
 - **John Törnblom** and contributors: ps5-payload-sdk, used to build the payload.

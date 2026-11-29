@@ -3,7 +3,7 @@
 #define APP_H
 
 #define APP_NAME    "GTA VI Web Menu"
-#define APP_VERSION "0.2.1"
+#define APP_VERSION "0.3.0"
 
 void  app_init(const char *platform, const char *default_host);
 

@@ -21,6 +21,9 @@ const A = {
   release: BASE + 0x6B9DA0n, streamCtx: BASE + 0xCC64B30n, archetypes: BASE + 0xE561800n,
   lastVeh: BASE + 0xA753E4Cn, playerPed: BASE + 0xDCDBCB0n, cheatTable: BASE + 0x9ECE1D0n,
   setWanted: BASE + 0x53ACD60n, nPlayerPedId: BASE + 0x6C7C1D0n, scriptCave: BASE + 0x8F6BD00n,
+  batch: BASE + 0x8F69800n, table: BASE + 0xE7C7F00n, vehPool: BASE + 0xE799510n, scriptLock: BASE + 0xE6B6F10n,
+  lockFn: BASE + 0x1050n, unlockFn: BASE + 0x1000n, vehPhysics: BASE + 0xDFB600n, vehPhysicsSync: BASE + 0x3761070n,
+  vehVtable: BASE + 0x9A00000n, vehSetMatrix: BASE + 0x2345670n,
   nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
 };
 const REAL_PAD_READ = 0x80053C000n;
@@ -28,6 +31,8 @@ const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488
 const PED = HEAP + 0x1000n;
 const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
 const PLAYER_POS = [-1234.5, 678.25, 12.0];
+const BATCH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_batch.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 
 // the script-thread cave Live Mods writes: the pad cave with cmp/cmpxchg on 5, the displaced bytes, jmp back
@@ -60,6 +65,9 @@ class MockPs5 {
     this.recordHandle = true;   // SpawnVehicle stores the new handle in LastCheatVeh
     this.requests = new Map();  // live streaming requests: index -> {model, t0}
     this.nextReq = 1;
+    this.moves = [];            // set-matrix calls: {ent, locked}
+    this.synced = [];           // VehPhysicsSync calls
+    this.locked = false;        // the script lock
     this.peds = [];             // peds created: {hash, pos, p3}
     this.switched = [];         // CHANGE_PLAYER_PED calls: {ent, flags}
     this.coordsFormat = 'packed'; // 'packed' = 4 floats in 16 bytes; 'slots' = one float per 8-byte slot
@@ -111,7 +119,9 @@ class MockPs5 {
     this.write(A.nPlayerPedId, SC_ORIG);
     const cheats = [0, 0, 0x53775C0n, 0x5377AC0n, 0x5377D50n, 0, 0x53780C0n];
     cheats.forEach((v, i) => this.w64(A.cheatTable + BigInt(i * 8), v ? BASE + BigInt(v) + (o.badCheatTable ? 0x10n : 0n) : 0n));
-    if (!o.noPlayer) { this.w64(A.playerPed, PED); this.w32(PED + 0x9Cn, PED_HANDLE); }
+    if (!o.noPlayer) { this.w64(A.playerPed, PED); this.w32(PED + 0x9Cn, PED_HANDLE); this.setEntityPos(PED, PLAYER_POS); this.write(PED + 0x50n, Buffer.from(new Float32Array([0, 1, 0]).buffer)); }
+    if (!o.noPool) { this.w64(A.vehPool, POOL_HDR); this.w64(POOL_HDR, POOL_OBJS); this.w32(POOL_HDR + 8n, POOL_STRIDE); this.w32(POOL_HDR + 0xCn, POOL_CAP); }
+    this.w64(A.vehVtable + 0x178n, A.vehSetMatrix);
     this.w32(A.lastVeh, 0x00012345);
     this.write(A.clock, Buffer.from(new Uint32Array([12, 0, 0]).buffer));
     if (o.thunkAreaUsed) this.write(A.thunk, Buffer.from('CCCCCCCCCCCCCCCC', 'hex'));
@@ -147,6 +157,16 @@ class MockPs5 {
       }
     }
   }
+
+  // entity position: floats at +0x70.. relative to 32 m sectors (int16 at +0x7C/+0x7E)
+  setEntityPos(ent, [x, y, z]) {
+    const sx = Math.trunc(x / 32), sy = Math.trunc(y / 32); const b = Buffer.alloc(16);
+    b.writeFloatLE(x - 32 * sx, 0); b.writeFloatLE(y - 32 * sy, 4); b.writeFloatLE(z, 8); b.writeInt16LE(sx, 12); b.writeInt16LE(sy, 14);
+    this.write(ent + 0x70n, b);
+  }
+  entityPos(ent) { const b = this.read(ent + 0x70n, 16); return [b.readFloatLE(0) + 32 * b.readInt16LE(12), b.readFloatLE(4) + 32 * b.readInt16LE(14), b.readFloatLE(8)]; }
+  vehicleObj(i) { return POOL_OBJS + BigInt((i + 1) * POOL_STRIDE); }
+  vehiclePos(i) { return this.entityPos(this.vehicleObj(i)).map((v) => Math.round(v * 100) / 100); }
 
   // ---- the game thread: one pad read per frame ----
   frame() {
@@ -188,6 +208,20 @@ class MockPs5 {
     if (fn === A.thunk) {
       if (!this.read(A.thunk, THUNK.length).equals(THUNK)) { this.errors.push('call stub invoked but its bytes are wrong'); return [0n]; }
       return [this.cfunc(args[0], args.slice(1, 9))];
+    }
+    if (fn === A.batch) {
+      if (!this.read(A.batch, BATCH.length).equals(BATCH)) { this.errors.push('batch stub invoked but its bytes are wrong'); return [0n]; }
+      const [table, n, lockObj, lockFn, unlockFn] = args; let r = 0n, ran = 0n;
+      this.calls.push({ fn: 'batch', n });
+      if (lockFn) { if (lockFn !== A.lockFn || lockObj !== A.scriptLock) this.errors.push('batch: wrong lock'); this.locked = true; }
+      for (let i = 0n; i < n; i++) {
+        const e = []; for (let q = 0n; q < 7n; q++) e.push(this.u64(table + i * 56n + q * 8n));
+        const a0 = (e[6] & 1n) ? r : e[1];
+        if ((e[6] & 2n) && !a0) continue;
+        r = this.cfunc(e[0], [a0, e[2], e[3], e[4], e[5]]); ran++;
+      }
+      if (unlockFn) { if (unlockFn !== A.unlockFn) this.errors.push('batch: wrong unlock'); this.locked = false; }
+      return [r, ran];
     }
     this.calls.push({ fn: 'native', addr: fn, args: args.slice(0, 8), thread: this.thread });
     if (fn === A.nPlayerPedId) return [BigInt(PED_HANDLE), 0n];
@@ -255,9 +289,22 @@ class MockPs5 {
       else if (!loaded) this.errors.push(`SpawnVehicle before the model was loaded (${hash})`);
       if (this.u32(A.lastVeh) !== 0x1FFFF) this.errors.push('SpawnVehicle: LastCheatVeh was not reset (the previous vehicle would be deleted)');
       this.spawned.push(hash);
-      if (this.recordHandle) this.w32(A.lastVeh, 0x00020000 + this.spawned.length);
+      const slot = this.spawned.length, handle = 0x00040000 + slot, obj = POOL_OBJS + BigInt(slot * POOL_STRIDE);
+      this.w64(obj, A.vehVtable); this.write(obj + 0x30n, Buffer.from([2])); this.w32(obj + 0x9Cn, handle);
+      this.write(obj + 0x40n, Buffer.from(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]).buffer));
+      this.setEntityPos(obj, [PLAYER_POS[0], PLAYER_POS[1], PLAYER_POS[2] + 30]);   // where the real game leaves it: in the air
+      if (this.recordHandle) this.w32(A.lastVeh, handle);
       return 0n;
     }
+    if (target === A.vehSetMatrix) {   // vtable[0x178](entity, matrix, 1, 1, 0)
+      this.moves.push({ ent: a[0], locked: this.locked, flags: a.slice(2, 5) });
+      if (!this.locked) this.errors.push('set matrix called without the script lock');
+      if (a[1] & 0xFn) this.errors.push('set matrix: matrix pointer is not 16-byte aligned');
+      this.write(a[0] + 0x40n, this.read(a[1], 64));
+      return 0n;
+    }
+    if (target === A.vehPhysics) return this.noPhysics ? 0n : PHYS + (a[0] & 0x1FFFFn) * 0x10n;
+    if (target === A.vehPhysicsSync) { this.synced.push(a[0]); if (!this.locked) this.errors.push('physics sync without the lock'); return 0n; }
     if (target === A.setWanted) {   // Basic Menu SetPlayerWanted(ped*, level, 1, 1, 1)
       this.calls.push({ fn: 'SetPlayerWanted', ped: a[0], level: a[1], flags: a.slice(2, 5) });
       if (a[0] !== PED) this.errors.push('SetPlayerWanted: not the player ped pointer');
@@ -319,4 +366,4 @@ class MockPs5 {
   }
 }
 
-module.exports = { MockPs5, A, BASE, THUNK, PED_HANDLE, PLAYER_POS };
+module.exports = { MockPs5, A, BASE, THUNK, BATCH, PED_HANDLE, PLAYER_POS };

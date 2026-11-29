@@ -71,6 +71,12 @@ test('the call stub and its scratch block do not overlap anything the cards use'
   for (const [name, a, len] of used) assert.ok(stub[1] <= a || stub[0] >= a + len, `stub overlaps ${name}`);
   // it sits in the gap between the two caves, which are both in the zero padding after the game code
   assert.ok(stub[0] >= hex(nh.script_cave) + 91n && stub[1] <= hex(nh.cave));
+  // the batch stub and its call table (placement) are clear of everything too
+  const blen = BigInt(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_batch.h'), 'utf8').match(/0x[0-9a-f]{2}/g).length);
+  const b0 = hex(sp.place.batch), t0 = hex(sp.place.table);
+  for (const [name, a, len] of [...used, ['call stub', stub[0], 55n]]) assert.ok(b0 + blen <= a || b0 >= a + len, `batch stub overlaps ${name}`);
+  for (const [name, a, len] of used) assert.ok(t0 + 168n <= a || t0 >= a + len, `call table overlaps ${name}`);
+  assert.ok(t0 >= hex(nh.mailbox) + 0x100n && t0 + 168n <= 0xE7C7FF0n, 'call table sits between the mailbox and the stamina save slot');
   // scratch = mailbox +0x90..+0xC0: inside the 16 argument slots, clear of the header and the return slots
   const mb = hex(nh.mailbox);
   for (const [name, a, len] of used) assert.ok(mb + 0xC0n <= a || mb + 0x90n >= a + len, `scratch overlaps ${name}`);

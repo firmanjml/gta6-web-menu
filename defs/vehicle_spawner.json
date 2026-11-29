@@ -46,8 +46,13 @@
     }
    ],
    "timeout_ms": 6000,
-   "native_player_ped_id": "6C7C1D0",
-   "native_get_entity_coords": "6B5D2E0",
+   "place": {
+    "_about": "Moves the spawned vehicle to the ground in front of the player. Offsets from Basic Menu v1.1 (src/Engine.cpp: kVehiclePool, kScriptLock, kLock, kUnlock, kVehPhysics, kVehPhysicsSync, kVtSetMatrix). batch = where the batch stub goes: inside the zero padding after the game code that Live Mods used for its FPS overlay (0x9369400..0x936A180), which this menu no longer uses. table = call table in unused bss (0xEBC7F00, formerly the FPS overlay state).",
+    "batch": "8F69800", "table": "E7C7F00",
+    "vehicle_pool": "E799510", "script_lock": "E6B6F10", "lock_fn": "1050", "unlock_fn": "1000",
+    "veh_physics": "DFB600", "veh_physics_sync": "3761070", "vt_set_matrix": "178",
+    "distance": 6, "lift": 0.5
+   },
    "onionhen": [],
    "vehicles": [
    {"model":"buffalo","hash":"4A107770FE63D53A","display":"'07 Bravado Buffalo"},

@@ -8,8 +8,9 @@
 const CAT_ORDER = ['Vehicle', 'Player', 'World', 'Money', 'Other'];
 const NOTE = 'Story mode only. Use at your own risk and save often.';
 const RESULT = {
-  ok: (n) => `Spawned ${n} next to you.`,
+  ok: (n) => `Spawned ${n} in front of you.`,
   unconfirmed: (n) => `The spawn call for ${n} ran, but the game did not report a new vehicle. Look around you.`,
+  floating: (n) => `Spawned ${n}, but it could not be moved to the ground. Look above you. The log says why.`,
   timeout: (n, s) => `${n} did not load within ${s} s. Nothing was spawned and the request was released. Try again.`,
   unknown_model: (n) => `This game build has no model for ${n}.`,
   not_in_game: () => 'No player found. Load into story mode, then try again.',
@@ -324,7 +325,7 @@ function drawSpawnBar(cid) {
   let res = null;
   if (running) res = { kind: '', text: `${ped && sp.phase === 'spawning' ? 'Creating' : PHASE[sp.phase] || ''}: ${sp.display}${sp.phase === 'loading' ? ` · ${(sp.ms / 1000).toFixed(1)} s` : ''}` };
   else if (mine && sp.result !== 'none') {
-    const kind = sp.result === 'ok' ? 'ok' : ['unconfirmed', 'timeout', 'not_in_game', 'not_picked_up'].includes(sp.result) ? 'warn' : 'bad';
+    const kind = sp.result === 'ok' ? 'ok' : ['unconfirmed', 'floating', 'timeout', 'not_in_game', 'not_picked_up'].includes(sp.result) ? 'warn' : 'bad';
     const table = ped ? { ...RESULT, ...PED_RESULT } : RESULT;
     res = { kind, text: (table[sp.result] || table.error)(sp.display, Math.round((sp.timeout || 6000) / 1000), lastBecome) };
   } else if (!state.connected) res = { kind: 'warn', text: 'Connect first.' };

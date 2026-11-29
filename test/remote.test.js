@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MockPs5, A, THUNK, PLAYER_POS } = require('./mock_ps5.js');
+const { MockPs5, A, THUNK, BATCH, PLAYER_POS } = require('./mock_ps5.js');
 
 const BIN = path.join(__dirname, '..', 'dist', 'gta6-web-menu');
 const SPAWNER = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'vehicle_spawner.json'), 'utf8')).mods[0];
@@ -73,14 +73,19 @@ test('spawn: request, wait until ready, spawn, release', async () => {
   assert.deepEqual(r.mock.spawned, [H.heli]);
   assert.equal(r.mock.requests.size, 0, 'the model request must be released');
   assert.deepEqual(r.mock.errors, []);
-  const seq = names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native');
+  const seq = names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native' && n !== 'batch');
   assert.deepEqual(seq, ['StreamRequest', 'SpawnVehicle', 'StreamRelease']);
+  assert.equal(names(r.mock).at(-1), 'batch', 'the move comes after the release');
   assert.ok(names(r.mock).includes('StreamReadyA') && names(r.mock).includes('StreamReadyB'));
   assert.ok(r.mock.read(A.thunk, THUNK.length).equals(THUNK), 'call stub bytes in game memory');
   assert.ok(r.mock.read(A.mailbox + 0x90n, 0x30).equals(Buffer.alloc(0x30)), 'scratch block cleared');
-  // the after-spawn report: read-only natives, logged for the page
-  assert.ok(s.log.some((l) => /info: ped ref 0000000000060005 0000000000000000, ped handle 00060005, vehicle handle 00020001/.test(l.t)), 'report line in the log');
-  assert.ok(s.log.some((l) => /info: player coords raw/.test(l.t)));
+  // the vehicle was hanging 30 m up; it is now 6 m in front of the player (facing +y), 0.5 m above the player's height
+  assert.deepEqual(r.mock.vehiclePos(0), [PLAYER_POS[0], PLAYER_POS[1] + 6, PLAYER_POS[2] + 0.5]);
+  assert.equal(r.mock.moves.length, 1); assert.equal(r.mock.moves[0].locked, true); assert.deepEqual(r.mock.moves[0].flags, [1n, 1n, 0n]);
+  assert.equal(r.mock.synced.length, 1, 'vehicle physics synced');
+  assert.equal(r.mock.locked, false, 'script lock released');
+  assert.ok(r.mock.read(A.batch, BATCH.length).equals(BATCH), 'batch stub bytes in game memory');
+  assert.ok(s.log.some((l) => /moved in front of you/.test(l.t)));
   await r.stop();
 });
 
@@ -185,7 +190,7 @@ test('game pauses in the middle of a load: the request is released by the next s
   await r.spawnVeh(H.bike); s = await r.idle();
   assert.equal(s.spawn.result, 'ok');
   assert.equal(r.mock.requests.size, 0, 'old and new request both released');
-  assert.deepEqual(names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native'), ['StreamRequest', 'StreamRelease', 'StreamRequest', 'SpawnVehicle', 'StreamRelease']);
+  assert.deepEqual(names(r.mock).filter((n) => !n.startsWith('StreamReady') && n !== 'native' && n !== 'batch'), ['StreamRequest', 'StreamRelease', 'StreamRequest', 'SpawnVehicle', 'StreamRelease']);
   assert.deepEqual(r.mock.errors, []);
   await r.stop();
 });
@@ -404,5 +409,42 @@ test('ped models are off unless explicitly enabled (they crash the real game)', 
   assert.ok(!s.cards.some((c) => c.type === 'pspawn'), 'no ped card in a normal start');
   assert.equal((await r.spawnPed(P.dog)).status, 400);
   assert.equal(r.mock.writes, 0);
+  await r.stop();
+});
+
+test('vehicle placement: anything unexpected leaves the vehicle alone and says so', async () => {
+  // no vehicle pool pointer
+  let r = await rig({ noPool: true }); await r.connect();
+  await r.spawnVeh(H.heli); let s = await r.idle();
+  assert.equal(s.spawn.result, 'floating');
+  assert.deepEqual(r.mock.spawned, [H.heli]);
+  assert.equal(r.mock.moves.length, 0);
+  assert.equal(r.mock.requests.size, 0);
+  assert.ok(s.log.some((l) => /not moved: vehicle pool not readable/.test(l.t)));
+  await r.stop();
+  // the game did not record a handle: nothing to move
+  r = await rig(); r.mock.recordHandle = false; await r.connect();
+  await r.spawnVeh(H.heli); s = await r.idle();
+  assert.equal(s.spawn.result, 'unconfirmed'); assert.equal(r.mock.moves.length, 0);
+  // no physics object: the matrix is still set, the sync is skipped
+  r.mock.recordHandle = true; r.mock.noPhysics = true;
+  await r.spawnVeh(H.bike); s = await r.idle();
+  assert.equal(s.spawn.result, 'ok'); assert.equal(r.mock.moves.length, 1); assert.equal(r.mock.synced.length, 0);
+  assert.equal(r.mock.locked, false);
+  assert.deepEqual(r.mock.errors, []);
+  await r.stop();
+});
+
+test('vehicle placement: a paused game after the spawn reports floating, and the next spawn still works', async () => {
+  const r = await rig(); await r.connect();
+  const realFrame = r.mock.cfunc.bind(r.mock);
+  r.mock.cfunc = (target, a) => { const v = realFrame(target, a); if (target === A.release) r.mock.paused = true; return v; };   // pause right after the release
+  await r.spawnVeh(H.heli); let s = await r.idle();
+  assert.equal(s.spawn.result, 'floating');
+  assert.equal(r.mock.requests.size, 0);
+  r.mock.cfunc = realFrame; r.mock.paused = false;
+  await r.spawnVeh(H.bike); s = await r.idle();
+  assert.equal(s.spawn.result, 'ok');
+  assert.deepEqual(r.mock.errors, []);
   await r.stop();
 });
