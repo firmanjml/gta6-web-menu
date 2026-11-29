@@ -1,4 +1,4 @@
-/* Exercise mod_apply's cash-write/refresh sequencing over a bounded fake RPC memory image.
+/* Exercise mod_apply's independent cash-write and manual-redraw actions over a bounded fake RPC memory image.
  * The separate thunk test executes the real stub bytes; this test checks the host integration. */
 #include <assert.h>
 #include <stdarg.h>
@@ -14,7 +14,7 @@
 #define TABLE 0x200002000ULL
 #define HEADER 0x200001000ULL
 static struct { uint64_t address; unsigned char bytes[4096]; } pages[32];
-static int npages, quantity_writes, queued, fail_quantity, fail_queue, no_inventory;
+static int npages, quantity_writes, queued, fail_quantity, fail_queue, no_inventory, expected_quantity;
 static Pack *pack;
 static char logs[8192];
 static unsigned char *cell(uint64_t address) {
@@ -42,7 +42,7 @@ int __wrap_rpc_read(uint32_t pid, uint64_t address, void *out, uint32_t len) {
 int __wrap_rpc_write_raw(uint32_t pid, uint64_t address, const void *data, uint32_t len) {
     (void)pid;
     if (address == pack->nh_mb && len == 4 && *(const uint32_t *)data == 5) {
-        assert(quantity_writes == 1); /* never queue a refresh ahead of the verified cash write */
+        assert(quantity_writes == expected_quantity); /* redraw runs only on the explicit action */
         assert(read64(pack->nh_mb + 8) == offset("cave"));
         const char *keys[] = {"player", "component", "total", "amount", "emit"};
         for (int i = 0; i < 5; i++) assert(read64(pack->nh_mb + 0x40 + i * 8) == offset(keys[i]));
@@ -67,7 +67,7 @@ int __wrap_rpc_bp_catch(uint32_t pid, uint64_t address, int match_reg, uint64_t 
 }
 static Mod *setup(void) {
     mods_free(); memset(pages, 0, sizeof pages); npages = 0;
-    quantity_writes = queued = fail_quantity = fail_queue = no_inventory = 0; logs[0] = 0;
+    quantity_writes = queued = fail_quantity = fail_queue = no_inventory = 0; expected_quantity = 1; logs[0] = 0;
     FILE *file = fopen("defs/gta6_ppsa38500_0100.json", "rb"); assert(file);
     fseek(file, 0, SEEK_END); long len = ftell(file); rewind(file);
     char *text = calloc(len + 1, 1); assert(fread(text, 1, len, file) == (size_t)len); fclose(file);
@@ -81,20 +81,37 @@ static Mod *setup(void) {
     unsigned char marker[0x30]; memset(marker, 0x6b, sizeof marker); store(pack->nh_mb + 0x90, marker, sizeof marker);
     return m;
 }
+static int redraw(void) {
+    for (int i = 0; i < g_nmods; i++)
+        if (!strcmp(g_mods[i].id, "gta6_cash_redraw")) return mod_apply(&g_mods[i], 1, 0, 0);
+    assert(!"manual redraw card missing"); return -1;
+}
 int main(void) {
     mods_log = log_line;
-    Mod *m = setup(); assert(mod_apply(m, 1, 0, 12345) == 0); assert(queued == 1 && read64(INST + 0x18) == 12345);
+    Mod *m = setup(); assert(mod_apply(m, 1, 0, 12345) == 0);
+    assert(queued == 0 && read64(INST + 0x18) == 12345);
+    assert(*cell(offset("cave")) == 0 && *cell(pack->nh_shook) == 0x55);
+    assert(redraw() == 0 && queued == 1 && quantity_writes == 1);
     assert(strstr(logs, "HUD redraw unconfirmed"));
+    assert(redraw() == 0 && queued == 2 && read64(INST + 0x18) == 12345);
     for (int i = 0; i < 0x30; i++) assert(*cell(pack->nh_mb + 0x90 + i) == 0x6b);
     m = setup(); fail_quantity = 1; assert(mod_apply(m, 1, 0, 12345) != 0 && queued == 0);
-    m = setup(); fail_queue = 1; assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 1 && read64(INST + 0x18) == 12345);
-    assert(strstr(logs, "cash saved; refresh call did not complete"));
-    m = setup(); no_inventory = 1; assert(mod_apply(m, 1, 0, 12345) == 0); assert(strstr(logs, "no player inventory"));
-    m = setup(); *cell(offset("cave")) = 0xcc; assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0); assert(*cell(offset("cave")) == 0xcc);
+    m = setup(); fail_queue = 1; assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0);
+    assert(redraw() != 0 && queued == 1 && read64(INST + 0x18) == 12345);
+    assert(strstr(logs, "cash redraw call did not complete"));
+    m = setup(); no_inventory = 1; assert(mod_apply(m, 1, 0, 12345) == 0);
+    assert(redraw() != 0 && strstr(logs, "no player inventory"));
+    m = setup(); *cell(offset("cave")) = 0xcc; assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0);
+    assert(redraw() != 0 && queued == 0 && *cell(offset("cave")) == 0xcc);
     m = setup(); pack->verified = 0; assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0);
+    assert(redraw() != 0 && queued == 0);
     m = setup(); pack->verified = -1; assert(mod_apply(m, 1, 0, 12345) != 0 && quantity_writes == 0 && queued == 0);
-    m = setup(); m->iv_item = 0x12345678; store(TABLE, &m->iv_item, 4); assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0);
-    m = setup(); m->iv_item = 0xa1768710; store(TABLE, &m->iv_item, 4); assert(mod_apply(m, 1, 0, 8765) == 0 && queued == 1);
-    mods_free(); puts("cash write/refresh: ordering, script mailbox, scratch preservation, failure and build guards: PASS");
+    assert(redraw() != 0 && queued == 0);
+    m = setup(); m->iv_item = 0x12345678; store(TABLE, &m->iv_item, 4);
+    assert(mod_apply(m, 1, 0, 12345) == 0 && queued == 0);
+    m = setup(); m->iv_item = 0xa1768710; store(TABLE, &m->iv_item, 4);
+    assert(mod_apply(m, 1, 0, 8765) == 0 && queued == 0); assert(redraw() == 0 && queued == 1);
+    setup(); expected_quantity = 0; assert(redraw() == 0 && quantity_writes == 0);
+    mods_free(); puts("manual cash redraw: explicit action only, no quantity writes, script mailbox, failure/build guards: PASS");
     return 0;
 }

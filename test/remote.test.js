@@ -51,6 +51,30 @@ async function rig(opts = {}, existingMock = null) {
 }
 const names = (mock) => mock.calls.map((c) => c.fn);
 
+test('manual cash redraw: discoverable Money action, script thread only, repeatable without changing quantities', async () => {
+  const r = await rig(); const s = await r.connect();
+  const card = s.cards.find((c) => c.id === 'gta6_cash_redraw');
+  assert.equal(card.name, 'Experimental cash redraw'); assert.equal(card.cat, 'Money');
+  assert.equal(card.opts.length, 1); assert.equal(card.opts[0].name, 'Run'); assert.ok(!card.input);
+  assert.ok(!names(r.mock).includes('CashRedraw'), 'connecting must not redraw');
+  const pad = r.mock.u64(A.got);
+  await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); const done = await r.idle();
+  assert.equal(done.cards.find((c) => c.id === card.id).cur, 0);
+  assert.ok(done.log.some((l) => /cash refresh call completed/.test(l.t)));
+  assert.equal(r.mock.u64(A.got), pad, 'the redraw action does not install the pad hook');
+  await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); await r.idle();
+  assert.deepEqual(r.mock.calls.filter((c) => c.fn === 'CashRedraw').map((c) => c.thread), ['script', 'script']);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('manual cash redraw: missing inventory reports failure without marking the action completed', async () => {
+  const r = await rig({ cashNoInventory: true }); await r.connect();
+  await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); const s = await r.idle();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_cash_redraw').cur, -1);
+  assert.ok(s.log.some((l) => /no player inventory/.test(l.t)));
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
 test('connect: reads only, confirms the game build, reports ps5debug-NG and firmware', async () => {
   const r = await rig();
   const s = await r.connect();

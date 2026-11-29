@@ -25,6 +25,7 @@ const A = {
   lockFn: BASE + 0x1050n, unlockFn: BASE + 0x1000n, vehPhysics: BASE + 0xDFB600n, vehPhysicsSync: BASE + 0x3761070n,
   vehVtable: BASE + 0x9A00000n, vehSetMatrix: BASE + 0x2345670n,
   nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
+  cashStub: BASE + 0x8F69A00n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
@@ -32,6 +33,7 @@ const PED = HEAP + 0x1000n;
 const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
 const PLAYER_POS = [-1234.5, 678.25, 12.0];
 const BATCH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_batch.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const CASH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 
@@ -205,6 +207,14 @@ class MockPs5 {
   }
 
   native(fn, args) {
+    if (fn === A.cashStub) {
+      if (!this.read(fn, CASH.length).equals(CASH)) { this.errors.push('cash redraw stub bytes differ'); return [0n]; }
+      if (this.thread !== 'script') this.errors.push('cash redraw called outside the script thread');
+      const expected = [A.playerPed, BASE + 0x1ADFF60n, BASE + 0x1ADDA40n, BASE + 0x1ADDB30n, BASE + 0x3BA9540n];
+      if (args.slice(0, 5).some((a, i) => a !== expected[i])) this.errors.push('cash redraw helper arguments differ');
+      this.calls.push({ fn: 'CashRedraw', thread: this.thread });
+      return this.opts.cashNoInventory || !this.u64(A.playerPed) ? [0n] : [1n, 77777n, 12345n, 8765n, 18n];
+    }
     if (fn === A.thunk) {
       if (!this.read(A.thunk, THUNK.length).equals(THUNK)) { this.errors.push('call stub invoked but its bytes are wrong'); return [0n]; }
       return [this.cfunc(args[0], args.slice(1, 9))];

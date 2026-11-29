@@ -47,8 +47,8 @@
    "name_ar": "الكاش",
    "item": "96F2DE61",
    "default": 20000,
-   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Then attempts a cash refresh on the script thread; visible HUD redraw is unconfirmed.",
-   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. يحاول تحديث رصيد الشاشة تلقائيًا؛ التحديث غير مؤكد على الجهاز.",
+   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Use Experimental cash redraw separately to test a HUD refresh.",
+   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -67,8 +67,8 @@
    "name_ar": "المخزن",
    "item": "A1768710",
    "default": 20000,
-   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. After writing, attempts the cash refresh event on the script thread; visible HUD redraw is unconfirmed.",
-   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. يحاول تحديث رصيد الشاشة تلقائيًا؛ التحديث غير مؤكد على الجهاز.",
+   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. Use Experimental cash redraw separately to test a HUD refresh.",
+   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -81,6 +81,19 @@
    "sibling_of": "gta6_cash",
    "hint_ar": "يحط فلوس المخزن اللي في البيت (الحد 20,000).",
    "hint_en": "Sets the money in your home stash (max 20,000)."
+  },
+  {
+   "id": "gta6_cash_redraw",
+   "name": "Experimental cash redraw",
+   "name_ar": "تحديث الكاش التجريبي",
+   "type": "ncall",
+   "category": "Money",
+   "description": "Manually emits the cash-balance notification using current inventory amounts. Visible HUD redraw is unconfirmed. Run after setting Cash (wallet) or Home stash, while the game is unpaused.",
+   "description_ar": "يرسل إشعار تحديث الرصيد يدويًا باستخدام المبالغ الحالية. جرّبه بعد تغيير الكاش أو المخزن واللعبة شغالة؛ تحديث الشاشة غير مؤكد.",
+   "hint_en": "Set Cash (wallet) or Home stash first, then run this while unpaused and check the in-game balance.",
+   "hint_ar": "غيّر الكاش أو المخزن أولًا، ثم اضغط هنا واللعبة شغالة وراقب رصيد الشاشة.",
+   "options": [{ "name": "Run", "name_ar": "تشغيل", "steps": [{ "special": "cash_redraw" }] }],
+   "onionhen": []
   },
   {
    "id": "gta6_clock_speed",
@@ -1050,7 +1063,7 @@
   "total": "1ADDA40",
   "amount": "1ADDB30",
   "emit": "3BA9540",
-  "note": "Experimental cash redraw notification: after a verified wallet/stash write, a generated stub gathers all four balances and emits the cash event in one script-thread mailbox visit. Entry signatures are part of the build verification. Mailbox completion does not confirm visible HUD redraw."
+  "note": "Experimental cash redraw notification: only when the Experimental cash redraw action is selected, a generated stub gathers all four balances and emits the cash event in one script-thread mailbox visit. Entry signatures are part of the build verification. Mailbox completion does not confirm visible HUD redraw."
  },
  "nativehook": {
   "got": "A3EA780",
