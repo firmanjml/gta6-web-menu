@@ -81,7 +81,7 @@ Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it tak
 
 v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
 
-What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. That native is only marked "likely" in the native DB, and Live Mods' notes report the same crash, so its real arguments are probably different from the documented ones. Until someone works out the right call there is no safe way to create a ped from here.
+What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. Analysis of the supplied eboot now confirms that the create wrapper reads arguments through slot 12, overlapping the menu's live streaming scratch, and returns a script value object rather than the two-slot entity reference the menu assumes. Its output also requires a valid script VM destination. The change-ped wrapper's six-slot layout matches, but the incoming create result is wrong and arbitrary ped models may lack components required by the internal switch. See [the evidence and remaining unknowns](docs/ped-crash-analysis.md). No console fix has been validated.
 
 The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`) and is exercised by the tests against the simulated console. The Linux build loads it with `GTA6_EXPERIMENTAL=1`; the PS5 payload never does.
 
