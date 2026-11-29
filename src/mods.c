@@ -33,6 +33,8 @@ static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
+static int vs_ensure_thunk(Mod *m, uint32_t pid);
+static int vs_call(Mod *m, uint32_t pid, uint64_t target, const uint64_t *a, int n, uint64_t *ret);
 
 uint64_t parse_hex_u64(const char *s) {
     if (!s) return 0;
@@ -181,7 +183,8 @@ mods:;
                                 for (int q = 0; q < st->nk; q++) {
                                     JNode *e = st->kids[q]; NStep *n = &m->opt[k].ns[q];
                                     n->special = json_str(e, "special", NULL); n->sval = json_num(e, "value", 5000);
-                                    n->fn = n->special ? 1 : p->base + parse_hex_u64(json_str(e, "native", "0"));
+                                    n->cfunc = json_str(e, "cfunc", NULL) != NULL;   /* an ordinary game function, called through the call stub */
+                                    n->fn = n->special ? 1 : p->base + parse_hex_u64(json_str(e, n->cfunc ? "cfunc" : "native", "0"));
                                     n->nret = (int)json_num(e, "nret", 0);
                                     n->save = json_str(e, "save", NULL);
                                     n->needs = jbool_m(e, "needs");
@@ -223,9 +226,17 @@ mods:;
             if (xid) {
                 Mod *t = find_mod(p, xid);
                 if (!t || t->type != m->type || !m->nopt) { mods_log("! %s: cannot extend \"%s\"", fn, xid); continue; }
+                /* an option with "replaces": "<option name>" takes over that option's steps; the others are appended */
+                JNode *xo = json_get(j, "options");
                 t->opt = realloc(t->opt, (t->nopt + m->nopt) * sizeof(Opt));
-                memcpy(t->opt + t->nopt, m->opt, m->nopt * sizeof(Opt));
-                t->nopt += m->nopt; free(m->opt); added++;
+                for (int k = 0; k < m->nopt; k++) {
+                    const char *rp = json_str(xo->kids[k], "replaces", NULL); int at = -1;
+                    for (int q = 0; rp && q < t->nopt; q++) if (!strcmp(t->opt[q].name, rp)) at = q;
+                    if (rp && at < 0) { mods_log("! %s: \"%s\" has no option \"%s\"", fn, xid, rp); continue; }
+                    if (at >= 0) { t->opt[at].ns = m->opt[k].ns; t->opt[at].nns = m->opt[k].nns; }
+                    else t->opt[t->nopt++] = m->opt[k];
+                }
+                free(m->opt); added++;
                 continue;
             }
             g_nmods++; added++;
@@ -492,11 +503,23 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
                 uint32_t v = 0;
                 if (rpc_read(pid, p->base + parse_hex_u64(t + 5), &v, 4) != 0) { mods_log("  x reading %s failed", t); return -1; }
                 a[na++] = v;
+            } else if (!strncmp(t, "*u64:", 5)) {   /* read a pointer from game memory (base-relative offset), e.g. the player ped; must not be null */
+                uint64_t v = 0;
+                if (rpc_read(pid, p->base + parse_hex_u64(t + 5), &v, 8) != 0) { mods_log("  x reading %s failed", t); return -1; }
+                if (!v) { mods_log("  - nothing there yet (not in story mode?)"); return -1; }
+                a[na++] = v;
             } else a[na++] = parse_hex_u64(t);
         }
         uint64_t out[4] = {0};
+        if (st->cfunc) {   /* ordinary function: needs the spawner card's call stub */
+            Mod *sm = NULL;
+            for (int q = 0; q < g_nmods; q++) if (g_mods[q].pack == p && g_mods[q].type == MT_VSPAWN) sm = &g_mods[q];
+            if (!sm || na > 8) { mods_log("  x this step needs the call stub (vehicle spawner definitions)"); return -1; }
+            if (vs_ensure_thunk(sm, pid) != 0 || vs_call(sm, pid, st->fn, a, na, out) != 0) return -1;
+        } else {
         if (st->script && nc_ensure_script_hook(p, pid) != 0) return -1;
         if (nc_call(p, pid, st->fn, a, na, st->ok0 && st->nret < 1 ? 1 : st->nret, out, st->script ? 5 : 1, 0) != 0) return -1;
+        }
         if (st->ok0 && (uint32_t)out[0] != 0) { mods_log("  x the call returned 0x%08X", (unsigned)(uint32_t)out[0]); return -1; }
         if (st->save && ns < 8) { sn[ns] = st->save; memcpy(sv[ns], out, sizeof out); ns++; }
         if (st->needs && !out[0] && !out[1]) { mods_log("  - nothing to apply (%s is empty)", st->save ? st->save : "result"); return 0; }

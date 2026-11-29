@@ -9,7 +9,7 @@ enum { ST_NC, ST_OFF, ST_ON, ST_PARTIAL, ST_ERR, ST_NA };
 
 typedef struct { uint64_t off; unsigned char *on, *offb; int lon, loff; const char *soff, *son, *sof; int init; } MemE;  /* init = يُكتب عند التثبيت فقط ولا يدخل في فحص الحالة */
 /* ncall step: call a native through the command mailbox (GTA VI) */
-typedef struct { uint64_t fn; int nret; const char *args[16]; int nargs; const char *save; int needs, ok0, script; const char *special; double sval; } NStep;  /* needs = stop if the saved result is zero (e.g. not in a vehicle); ok0 = fail unless the call returned 0 */
+typedef struct { uint64_t fn; int nret; const char *args[16]; int nargs; const char *save; int needs, ok0, script, cfunc; const char *special; double sval; } NStep;  /* needs = stop if the saved result is zero (e.g. not in a vehicle); ok0 = fail unless the call returned 0 */
 typedef struct { char *name; MemE *mem; int nmem; NStep *ns; int nns; MemE *after; int nafter; } Opt;   /* after = memory written once the steps succeeded */
 
 /* vehicle spawner (vspawn): progress and result of the last spawn */

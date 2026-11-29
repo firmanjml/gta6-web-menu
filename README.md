@@ -70,6 +70,7 @@ What had to change: one more code stub. It is 55 bytes, sits in the same zero pa
 
 - **Spawned vehicles float above the player.** The position is chosen by the game's own cheat spawn function, which this menu calls the way Basic Menu does; the menu does not set coordinates. After each spawn the log now shows two `info:` lines (player reference, vehicle handle, player coordinates). They are what is needed to move the vehicle to the ground in a later version.
 - **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
+- **Wanted level → None** left red stars on a console when it used Live Mods' native call. It now calls the internal function Basic Menu uses (`SetPlayerWanted(ped, 0, 1, 1, 1)`) through the call stub. Not yet confirmed on a console.
 
 ## Options from Live Mods
 

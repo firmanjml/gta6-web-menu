@@ -20,7 +20,7 @@ const A = {
   spawn: BASE + 0x5378380n, request: BASE + 0x1908520n, readyA: BASE + 0x693730n, readyB: BASE + 0x685DF0n,
   release: BASE + 0x6B9DA0n, streamCtx: BASE + 0xCC64B30n, archetypes: BASE + 0xE561800n,
   lastVeh: BASE + 0xA753E4Cn, playerPed: BASE + 0xDCDBCB0n, cheatTable: BASE + 0x9ECE1D0n,
-  nPlayerPedId: BASE + 0x6C7C1D0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
+  setWanted: BASE + 0x53ACD60n, nPlayerPedId: BASE + 0x6C7C1D0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
@@ -201,6 +201,11 @@ class MockPs5 {
       if (this.u32(A.lastVeh) !== 0x1FFFF) this.errors.push('SpawnVehicle: LastCheatVeh was not reset (the previous vehicle would be deleted)');
       this.spawned.push(hash);
       if (this.recordHandle) this.w32(A.lastVeh, 0x00020000 + this.spawned.length);
+      return 0n;
+    }
+    if (target === A.setWanted) {   // Basic Menu SetPlayerWanted(ped*, level, 1, 1, 1)
+      this.calls.push({ fn: 'SetPlayerWanted', ped: a[0], level: a[1], flags: a.slice(2, 5) });
+      if (a[0] !== PED) this.errors.push('SetPlayerWanted: not the player ped pointer');
       return 0n;
     }
     this.errors.push(`call to an address the mock does not know: ${hex(target)}`);

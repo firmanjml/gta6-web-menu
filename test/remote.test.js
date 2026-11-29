@@ -258,6 +258,15 @@ test('Live Mods cards still work through the ported engine', async () => {
   r.mock.calls.length = 0;
   assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=6')).status, 200); await r.idle();
   assert.deepEqual(r.mock.calls.find((c) => c.addr === 0x400000n + 0x6BB9F60n).args.slice(0, 3), [0x60005n, 0n, 6n]);
+  // "None" is replaced by defs/extras.json: Basic Menu's SetPlayerWanted(ped*, 0, 1, 1, 1) through the call stub
+  r.mock.calls.length = 0;
+  assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=0')).status, 200); await r.idle();
+  const clr = r.mock.calls.find((c) => c.fn === 'SetPlayerWanted');
+  assert.ok(clr, 'SetPlayerWanted was called');
+  assert.equal(clr.level, 0n); assert.deepEqual(clr.flags, [1n, 1n, 1n]);
+  assert.ok(!r.mock.calls.some((c) => c.addr === 0x400000n + 0x6BB9F60n), 'the native is no longer used for None');
+  assert.ok(r.mock.read(A.thunk, THUNK.length).equals(THUNK), 'call stub installed for it');
+  assert.equal((await r.state()).cards.find((c) => c.id === 'gta6_wanted').opts[0].name, '0');
   // number input card: set time 08:30 -> the clock read back in the card state
   await r.post('/api/apply?id=gta6_time_set&opt=0&value=510'); let s = await r.idle();
   assert.equal(s.cards.find((c) => c.id === 'gta6_time_set').text, '08:30');

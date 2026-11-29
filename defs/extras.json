@@ -1,18 +1,45 @@
 {
- "_about": "Additions to cards from the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which stay unmodified. An entry with \"extend\" appends its options to the card with that id.",
+ "_about": "Changes to cards from the GTA VI Live Mods v1.1 definitions (gta6_ppsa38500_0100.json), which stay unmodified. An entry with \"extend\" is not a card of its own: its options are appended to the card with that id, or, with \"replaces\", take over the steps of the option with that name. A step with \"cfunc\" calls an ordinary game function through the vehicle spawner's call stub (offsets from XeMo's Basic Menu, src/Offsets.h).",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "mods": [
   {
    "extend": "gta6_wanted",
-   "name": "Wanted level: 6 stars",
+   "name": "Wanted level additions",
    "type": "ncall",
    "options": [
     {
+     "name": "None (Basic Menu SetPlayerWanted)",
+     "replaces": "0",
+     "_why": "SET_PLAYER_WANTED_LEVEL(ped, 0) left red stars on a console (reported 2026-11-29). Basic Menu clears with the internal SetPlayerWanted(ped*, level, 1, 1, 1) at 0x57ACD60.",
+     "steps": [
+      {
+       "cfunc": "53ACD60",
+       "args": [
+        "*u64:DCDBCB0",
+        "0",
+        "1",
+        "1",
+        "1"
+       ]
+      }
+     ]
+    },
+    {
      "name": "★★★★★★",
      "steps": [
-      { "native": "6C7C1D0", "nret": 2, "save": "ped" },
-      { "native": "6BB9F60", "args": ["$ped", "6"] }
+      {
+       "native": "6C7C1D0",
+       "nret": 2,
+       "save": "ped"
+      },
+      {
+       "native": "6BB9F60",
+       "args": [
+        "$ped",
+        "6"
+       ]
+      }
      ]
     }
    ]
