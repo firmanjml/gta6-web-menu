@@ -386,5 +386,6 @@ void app_init(const char *platform, const char *default_host) {
      * model-creation card stays unloaded, including when GTA6_EXPERIMENTAL is set. */
     load_def(asset_defs_experimental, asset_defs_experimental_end, "experimental");
     publish();
+    logf_("Build: %s. Ped pool/component handle separation and scan diagnostics enabled.", APP_VERSION);
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

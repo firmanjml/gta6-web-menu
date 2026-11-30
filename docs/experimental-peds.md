@@ -43,6 +43,8 @@ Tests deliberately use component IDs `0x60000/0x60001` and independent pool hand
 
 Every attempt now logs pool capacity, stride, active mask, both current-player handle forms, player position, and counts for active other slots, unreadable objects, wrong type/ID, invalid positions and distance rejection. This distinguishes a filter failure from an empty area in the next console test. If an older ped stub was installed, restart the game before testing the changed stub; it intentionally will not overwrite different installed code.
 
+The diagnostic ELF identifies itself as `0.3.0-exp-pool2` in `/api/state`, the Connection page's Menu row, and a startup `Build:` log line. An attempt that reaches `No nearby ped within 30 m` in this build necessarily logs the pool and scan detail lines first. A log without those lines matches an older implementation; confirm the loaded payload version before interpreting another empty scan. Reloading only the browser does not load a different ELF into the console.
+
 ## Verification and build
 
 `test/ped_stub_test.c` executes the exact emitted x86-64 bytes with real SysV trampoline functions and a bounded fake game image. It checks stack alignment, lock/unlock, reference width, all six initialized switch slots, success confirmation, both characters' missing components, stale pool generations, invalid reference, vehicle states, missing player/pool and native rejection. HTTP tests exercise the real Linux app, selection/return bookkeeping, script routing, disabled old creation, signature mismatch and timeout behavior against simulated ps5debug. These do not establish console compatibility.

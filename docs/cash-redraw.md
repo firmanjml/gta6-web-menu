@@ -18,6 +18,8 @@ The four entry signatures participate in the existing build check. The refresh r
 
 Console result reported on 2026-11-30: wallet writes of 10000, 5000 and 15000 were verified, and repeated notification calls read back those amounts with stash 20000. The user confirmed that the displayed cash stayed stale after pressing redraw. Thus this notification path did not refresh the HUD in that test; a returned call is not a successful redraw. The action remains available for comparison, but the actual HUD invalidation/consumer path is unresolved. The ped pool-scan correction does not change this cash implementation.
 
+Follow-up static trace: image `0x3BA9430` (configured VA `0x3FA9430`) is a no-argument wrapper that gathers the four balances and tail-jumps to the same emitter at image `0x3BA9540`. It supplies no additional HUD invalidation, so switching to that wrapper is not a different redraw experiment. The string `CashBal` at image `0x9C646D8` leads to a serialization routine at `0x832DFE0`; that alone does not establish a HUD update entry. Recovered pseudocode, disassembly and source-bound reference searches are saved under the external focused cash analysis directory.
+
 Build and host checks:
 
 ```sh

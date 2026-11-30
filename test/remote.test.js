@@ -80,6 +80,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
+  assert.equal(s.app.version, '0.3.0-exp-pool2');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pool2.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
