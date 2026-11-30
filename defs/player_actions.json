@@ -1,0 +1,28 @@
+{
+ "extends": "PPSA38500",
+ "version": "01.002.001",
+ "mods": [
+  {
+   "id": "gta6_ped_nearby",
+   "name": "Become a nearby ped",
+   "type": "ncall",
+   "read": "action",
+   "category": "Player",
+   "description": "Switch to a live nearby ped. Checks this eboot's helper signatures, pool generation, character components and vehicle state. Builds a real 16-byte entity reference, runs CHANGE_PLAYER_PED on the script thread with flags 0 0 0, then checks the actual player pointer. Does not call CREATE_PED.",
+   "hint_en": "Save first, unpause and stand on foot near a person (within 30 m). Tries the nearest 8 candidates; incompatible peds are skipped. Check the result and Log.",
+   "options": [{"name": "Run", "steps": [{"special": "ped_nearby"}]}],
+   "onionhen": []
+  },
+  {
+   "id": "gta6_ped_restore",
+   "name": "Return to original character",
+   "type": "ncall",
+   "read": "action",
+   "category": "Player",
+   "description": "Switches back to the original ped saved by this payload session, only while the same pool handle and pointer still identify it. Not a save-game restore or crash recovery.",
+   "hint_en": "Unpause and leave vehicles first. Returns to the character remembered before your first switch. Requires the original ped to still exist and the same payload session to be running.",
+   "options": [{"name": "Return", "steps": [{"special": "ped_restore"}]}],
+   "onionhen": []
+  }
+ ]
+}

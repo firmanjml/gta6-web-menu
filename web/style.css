@@ -142,7 +142,7 @@ p, h1, h2 { margin: 0; }
   width: 100%; min-height: 50px; padding: 0 14px; border: 0; cursor: pointer; touch-action: manipulation;
   background: linear-gradient(105deg, var(--a1), var(--a2)); color: #fff;
   font-size: 1.05rem; font-weight: 800; font-style: italic; letter-spacing: .06em; text-transform: uppercase;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: normal; overflow-wrap: anywhere; padding-block: 10px;
 }
 .spawn-btn:disabled { filter: grayscale(.9) brightness(.6); cursor: default; }
 .spawn-btn:focus-visible, .back:focus-visible, .row .go:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

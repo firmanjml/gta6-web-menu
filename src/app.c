@@ -21,7 +21,7 @@
 
 /* ---------- embedded files ---------- */
 #define ASSET(n) extern const unsigned char asset_##n[], asset_##n##_end[];
-ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_peds) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
+ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_player_actions) ASSET(defs_peds) ASSET(defs_weapons) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
 ASSET(sw_js) ASSET(icon_svg) ASSET(icon_192) ASSET(icon_512)
 
 const Asset *app_asset(const char *path) {
@@ -131,6 +131,7 @@ static char *build_cards(void) {
         sb_puts(&b, "{");
         sb_kstr(&b, "id", m->id); sb_kstr(&b, "type", type_name(m->type)); sb_kstr(&b, "cat", m->cat);
         sb_kstr(&b, "name", m->name); sb_kstr(&b, "name_ar", json_str(m->node, "name_ar", ""));
+        sb_kint(&b, "searchable", jtrue(m->node,"searchable"));
         sb_kstr(&b, "hint_en", json_str(m->node, "hint_en", "")); sb_kstr(&b, "hint_ar", json_str(m->node, "hint_ar", ""));
         sb_kstr(&b, "status", status_name(g_pid ? m->status : ST_NC));
         /* text = a value read from the game (clock, cash); onoff = the state is a real on/off read */
@@ -165,6 +166,7 @@ static char *build_cards(void) {
                 JNode *o = op && k < op->nk ? op->kids[k] : NULL;
                 sb_puts(&b, "{"); sb_kint(&b, "k", k); sb_kstr(&b, "name", m->opt[k].name);
                 sb_kstr(&b, "name_ar", json_str(o, "name_ar", "")); sb_kstr(&b, "name_en", json_str(o, "name_en", ""));
+                sb_kstr(&b,"item",json_str(o,"item","")); sb_kstr(&b,"group",json_str(o,"group",""));
                 sb_kint(&b, "hidden", k == inopt || jtrue(o, "hidden"));
                 sb_close(&b, '}'); sb_puts(&b, ",");
             }
@@ -291,6 +293,7 @@ int app_spawn(const char *id, const char *hash_hex, int opts) {
     int i = find_mod_index(id);
     if (i < 0 || (g_mods[i].type != MT_VSPAWN && g_mods[i].type != MT_PSPAWN) || !hash_hex || opts < 0 || opts > 31) return -2;
     Mod *m = &g_mods[i]; uint64_t h = parse_hex_u64(hash_hex); int v = -1;
+    if (m->type == MT_PSPAWN && opts != 1) return -2; /* spawn-and-become only; old flag guesses are not supported */
     for (int k = 0; k < m->nveh; k++) if (m->veh[k].hash == h) v = k;   /* only models from the list can be asked for */
     if (v < 0) return -2;
     if (!is_connected()) return -3;
@@ -382,12 +385,10 @@ void app_init(const char *platform, const char *default_host) {
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
     load_def(asset_defs_extras, asset_defs_extras_end, "extras");
-    /* Ped models are NOT loaded on the console: on a real PS5 (firmware 10.60) the game crashed inside the
-     * CREATE_PED call every time (2 of 2 tries, 2026-11-29). The code and its tests stay for whoever finds the
-     * right call; on Linux, GTA6_EXPERIMENTAL=1 loads the card so the tests can exercise it. */
-#ifndef __PROSPERO__
-    if (getenv("GTA6_EXPERIMENTAL")) load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
-#endif
+    load_def(asset_defs_player_actions, asset_defs_player_actions_end, "player-actions");
+    load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
+    load_def(asset_defs_weapons, asset_defs_weapons_end, "weapons");
     publish();
+    logf_("Build: %s. Weapons, ped models, nearby swap, wanted clear and cash redraw enabled.", APP_VERSION);
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

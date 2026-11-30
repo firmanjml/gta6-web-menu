@@ -5,7 +5,7 @@
 // Touch: tap a row. Keyboard: Up/Down move, Enter or Right selects, Backspace/Escape/Left goes back.
 'use strict';
 
-const CAT_ORDER = ['Vehicle', 'Player', 'World', 'Money', 'Other'];
+const CAT_ORDER = ['Vehicle', 'Player', 'Weapons', 'World', 'Money', 'Other'];
 const NOTE = 'Story mode only. Use at your own risk and save often.';
 const RESULT = {
   ok: (n) => `Spawned ${n} in front of you.`,
@@ -20,15 +20,14 @@ const RESULT = {
   busy: () => 'A spawn is already running.',
 };
 const PED_RESULT = {
-  ok: (n, s, become) => (become ? `Created ${n} and ran the switch. You should now be ${n}.` : `Created ${n} next to you.`),
-  unconfirmed: (n, s, become) => (become ? `The calls ran, but the game did not confirm ${n}. Check the log.` : `The create call ran but returned no ped for ${n}. Try the other create flag.`),
+  ok: (n) => `Created ${n} and verified it as your current character.`,
+  unconfirmed: (n) => `Creation or the switch to ${n} was not confirmed. A queued ped may appear later. Check the log before trying again.`,
   timeout: (n, s) => `${n} did not load within ${s} s. Nothing was created and the request was released.`,
   unknown_model: (n) => `This game build has no model for ${n}.`,
-  not_picked_up: () => 'The game did not run the call (paused, in a menu, or no script running). Nothing was left loaded.',
-  error: () => 'Nothing was created. Open the log for details.',
+  not_picked_up: () => 'The script call did not complete. A queued ped may still appear; check the log.',
+  error: () => 'Ped creation or switching failed. Open the log for details.',
 };
-const SWITCH_FLAGS = ['0 0 0', '1 1 0', '1 1 1', '1 0 0', '0 1 0', '0 0 1', '1 0 1', '0 1 1'];
-const EXP_NOTE = 'Experimental: these calls are untested and can crash the game. Save first.';
+const PED_NOTE = 'Save before changing character. Use on foot.';
 const PHASE = { preparing: 'Preparing', loading: 'Loading model', spawning: 'Spawning', releasing: 'Releasing the model request' };
 
 const $ = (id) => document.getElementById(id);
@@ -45,9 +44,6 @@ let vehicles = [];
 const pickedBy = new Map();  // card id -> chosen model hash
 const getPicked = (cid) => { if (!pickedBy.has(cid)) pickedBy.set(cid, store.get('pick:' + cid, '')); return pickedBy.get(cid); };
 const setPicked = (cid, h) => { pickedBy.set(cid, h); store.set('pick:' + cid, h); };
-// experimental ped options (kept on this phone)
-const exp = { become: store.get('exp:become', '0') === '1', p3: store.get('exp:p3', '0') === '1', flags: Math.min(7, Math.max(0, +store.get('exp:flags', '1') || 0)) };
-const expOpts = () => { const f = SWITCH_FLAGS[exp.flags].split(' ').map(Number); return (exp.become ? 1 : 0) | (exp.p3 ? 2 : 0) | (f[0] ? 4 : 0) | (f[1] ? 8 : 0) | (f[2] ? 16 : 0); };
 let note = null;             // {text, kind}: a short message for the footer (validation, busy, not connected)
 let stack = ['main'];        // open menus, last = visible
 const cursor = new Map();    // menu id -> highlighted row index
@@ -105,6 +101,8 @@ function stateText(c) {
   if (c.type === 'check') return c.status === 'on' ? 'ON' : 'OFF';
   if (c.type === 'invitem' || c.type === 'value') return c.status === 'on' ? c.text : '';
   if (c.type === 'ncall') {
+    if (c.id === 'gta6_ped_nearby' && c.text === 'Player changed') return 'Changed';
+    if (c.id === 'gta6_ped_restore' && c.text === 'Original character restored') return 'Restored';
     if (c.text && c.status === 'on') return c.text;
     if (c.onoff && c.status === 'on') return 'ON';
     if (c.onoff && c.status === 'off') return 'OFF';
@@ -132,10 +130,8 @@ function menuMain() {
     desc: on ? 'Connected to ps5debug and the game.' : 'Load ps5debug, start the game, then connect. Connecting only reads.' });
   const sp = state.cards.find((c) => c.type === 'vspawn');
   if (sp) rows.push({ label: 'Vehicle Spawner', val: `${sp.nveh} ›`, kind: 'sub', run: () => open('spawn:' + sp.id), desc: sp.hint_en });
-  const pc = state.cards.find((c) => c.type === 'pspawn');
-  if (pc) rows.push({ label: 'Experimental', val: 'Ped models ›', kind: 'sub', run: () => open('exp:' + pc.id), desc: pc.hint_en });
   for (const cat of CAT_ORDER) {
-    const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn' && c.type !== 'pspawn').length;
+    const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
     if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
   }
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
@@ -174,7 +170,8 @@ function cardRow(c) {
 }
 
 function menuCat(cat) {
-  return { title: cat, rows: state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn' && c.type !== 'pspawn').map(cardRow) };
+  return { title: cat, rows: state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').map((c) =>
+    c.type === 'pspawn' ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en } : cardRow(c)) };
 }
 
 function menuCard(cid) {
@@ -198,10 +195,17 @@ function menuCard(cid) {
         act(`/api/apply?id=${id}&opt=${c.inopt ?? 0}&value=${v}`);
       } });
   }
+  const searchKey = 'options:' + c.id;
+  const query = c.searchable ? (fields.get(searchKey) ?? '').trim().toLowerCase() : '';
+  if (c.searchable) rows.push({ kind: 'field', key: searchKey, label: 'Search weapons', placeholder: 'Search weapons', type: 'search', filter: true, desc: 'Filter by weapon name, item name or group.' });
+  let matches = 0;
   for (const o of visibleOpts(c)) {
+    if (query && ![optName(o), o.item || '', o.group || ''].some((v) => v.toLowerCase().includes(query))) continue;
+    matches++;
     const sel = state.connected && c.sel === o.k;
-    rows.push({ label: optName(o), val: sel ? '●' : '', cls: sel ? 'mark' : '', kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${o.k}`) });
+    rows.push({ label: optName(o), val: c.searchable ? (o.group || '') : sel ? '●' : '', cls: sel ? 'mark' : '', kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${o.k}`) });
   }
+  if (c.searchable && !matches) rows.push({ kind: 'info', label: 'No weapons match.', val: '' });
   const st = stateText(c);
   return { title: c.name + (st ? ` · ${st}` : ''), rows };
 }
@@ -211,27 +215,14 @@ function menuSpawn(cid) {
   const ped = c && c.type === 'pspawn', key = 'q:' + cid;
   const q = (fields.get(key) ?? '').trim().toLowerCase();
   const rows = [{ kind: 'field', key, label: 'Search', placeholder: ped ? 'Search people and animals' : 'Search vehicles', type: 'search', filter: true, desc: 'Type to filter the list.' }];
+  const restore = ped && state.cards.find((x) => x.id === 'gta6_ped_restore');
+  if (restore) rows.push(cardRow(restore));
   const mine = vehicles.filter((v) => v.card === cid && (!q || vehName(v).toLowerCase().includes(q) || v.model.includes(q) || (v.group || '').toLowerCase().includes(q)));
   for (const v of mine) rows.push({ kind: 'veh', label: vehName(v), val: ped ? (v.group || '') : (v.display ? v.model : ''), hash: v.hash, picked: v.hash === getPicked(cid),
-    desc: ped ? `${v.model} · ${EXP_NOTE}` : (c ? c.hint_en : ''),
+    desc: ped ? `${v.model} · ${PED_NOTE}` : (c ? c.hint_en : ''),
     run: () => { setPicked(cid, v.hash); note = null; render(); } });
   if (!mine.length) rows.push({ kind: 'info', label: 'Nothing matches.', val: '' });
-  return { title: ped ? 'Pick Model' : 'Vehicle Spawner', rows, spawn: cid };
-}
-
-function menuExp(cid) {
-  const v = vehicles.find((x) => x.hash === getPicked(cid) && x.card === cid);
-  const flip = (k, sk) => () => { exp[k] = !exp[k]; store.set(sk, exp[k] ? '1' : '0'); note = null; render(); };
-  const rows = [
-    { label: 'Model', val: (v ? vehName(v) : 'Pick one') + ' ›', kind: 'sub', run: () => open('spawn:' + cid), desc: 'People, story characters and animals (610 models). Lucia, Jason and Mandy are in the list.' },
-    { label: 'Action', val: exp.become ? 'Become this model' : 'Spawn next to me', kind: 'action', run: flip('become', 'exp:become'),
-      desc: exp.become ? 'Creates the ped next to you, then makes it the player. Your old character stays behind as a bystander.' : 'Creates the ped or animal 1.5 m from you.' },
-    { label: 'Create flag', val: exp.p3 ? '1' : '0', kind: 'action', run: flip('p3', 'exp:p3'), desc: 'Last argument of the create call. Its meaning is unknown: if 0 creates nothing, try 1.' },
-    { label: 'Switch flags', val: SWITCH_FLAGS[exp.flags], kind: 'action', dis2: !exp.become,
-      run: () => { exp.flags = (exp.flags + 1) % SWITCH_FLAGS.length; store.set('exp:flags', String(exp.flags)); note = null; render(); },
-      desc: 'Three flags of the player switch call. Their meaning is unknown: if the switch does nothing, try another combination. Only used by "Become this model".' },
-  ];
-  return { title: 'Experimental', rows, spawn: cid, desc: EXP_NOTE };
+  return { title: ped ? 'Ped Models' : 'Vehicle Spawner', rows, spawn: cid };
 }
 
 function menuLog() { return { title: 'Log', rows: [{ kind: 'log' }], desc: 'Newest lines are at the bottom.' }; }
@@ -244,7 +235,6 @@ function currentMenu() {
   if (id.startsWith('cat:')) return menuCat(id.slice(4));
   if (id.startsWith('card:')) return menuCard(id.slice(5));
   if (id.startsWith('spawn:')) return menuSpawn(id.slice(6));
-  if (id.startsWith('exp:')) return menuExp(id.slice(4));
   return menuMain();
 }
 
@@ -309,14 +299,13 @@ function drawSpawnBar(cid) {
   const picked = getPicked(cid);
   const v = vehicles.find((x) => x.hash === picked && x.card === cid);
   const mine = sp.id === cid, running = mine && sp.phase !== 'idle';
-  const verb = ped && exp.become ? 'Become' : 'Spawn';
+  const verb = ped ? 'Spawn & become' : 'Spawn';
   const btn = el('button', { class: 'spawn-btn', type: 'button', id: 'spawn', disabled: !canAct() || !v || running,
     text: running ? (ped ? 'Working…' : 'Spawning…') : v ? `${verb} ${vehName(v)}` : (ped ? 'Pick a model' : 'Pick a vehicle') });
   btn.addEventListener('click', () => {
     if (!v) return;
     btn.disabled = true;                 // no second request while this one is on its way
-    if (ped) lastBecome = exp.become;
-    act(`/api/spawn?id=${encodeURIComponent(cid)}&hash=${picked}${ped ? '&opts=' + expOpts() : ''}`);
+    act(`/api/spawn?id=${encodeURIComponent(cid)}&hash=${picked}${ped ? '&opts=1' : ''}`);
   });
   box.replaceChildren(btn);
   if (running) box.append(el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, sp.timeout ? (sp.ms / sp.timeout) * 100 : 0)}%` })));
@@ -327,11 +316,10 @@ function drawSpawnBar(cid) {
   else if (mine && sp.result !== 'none') {
     const kind = sp.result === 'ok' ? 'ok' : ['unconfirmed', 'floating', 'timeout', 'not_in_game', 'not_picked_up'].includes(sp.result) ? 'warn' : 'bad';
     const table = ped ? { ...RESULT, ...PED_RESULT } : RESULT;
-    res = { kind, text: (table[sp.result] || table.error)(sp.display, Math.round((sp.timeout || 6000) / 1000), lastBecome) };
+    res = { kind, text: (table[sp.result] || table.error)(sp.display, Math.round((sp.timeout || 6000) / 1000)) };
   } else if (!state.connected) res = { kind: 'warn', text: 'Connect first.' };
   if (res) box.append(el('p', { class: 'result ' + res.kind, id: 'result', role: 'status', 'aria-live': 'polite', text: res.text }));
 }
-let lastBecome = false;      // what this phone last asked the ped card to do (only words the result text)
 
 function render() {
   const dot = $('dot');

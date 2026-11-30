@@ -1,0 +1,11 @@
+#ifndef PED_CREATE_H
+#define PED_CREATE_H
+#define PC_CAVE 0x8F698C0ULL
+#define PC_LIMIT 0x8F69A00ULL
+#define PC_ALLOC 0x5D0100ULL
+#define PC_FREE 0x3A4CA0ULL
+#define PC_QUEUE 0x2AF2290ULL
+#define PC_SIZE 0x240
+#define PC_DESC 0x40
+#define PC_CALLBACKS 0x1B0
+#endif

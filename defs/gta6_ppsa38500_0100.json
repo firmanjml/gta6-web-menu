@@ -18,7 +18,33 @@
    "offset": "56C23AC",
    "bytes": "498B4218488B4F08480101",
    "note": "Inventory sum callback, match branch (0x5AC23AC): mov rax,[r10+0x18]; mov rcx,[rdi+8]; add [rcx],rax. The cash/stash mods put a temporary execution breakpoint here."
-  }
+  },
+  {
+   "offset": "1ADFF60",
+   "bytes": "89F82500003E003D00000600753A81E7FFFF01000FAF3DD1",
+   "note": "Cash refresh: inventory component resolver"
+  },
+  {
+   "offset": "1ADDA40",
+   "bytes": "554889E5415741564155415453504885FF0F84BD00000044",
+   "note": "Cash refresh: combined currency getter"
+  },
+  {
+   "offset": "1ADDB30",
+   "bytes": "554889E54157415641554154534881EC480100004C8B2D5D",
+   "note": "Cash refresh: category/item amount getter"
+  },
+  {
+   "offset": "3BA9540",
+   "bytes": "4156534C8B05AEBC7A084D85C0740A418B400C413B401075",
+   "note": "Cash refresh: four-balance event emitter; visible HUD effect unconfirmed"
+  },
+  {"offset": "1A4EFF0", "bytes": "554889E54157415641554154534883EC384989FF4D89C689", "note": "Cash bindings: scoped dispatch"},
+  {"offset": "6ED0690", "bytes": "554889E54157415641554154534883EC28488B0500995103", "note": "Cash bindings: typed balance callback"},
+  {"offset": "1C72110", "bytes": "554889E54157415641554154534881EC380100004C8B257D", "note": "Cash bindings: normal property setter and dirty propagation"},
+  {"offset": "1C73700", "bytes": "31C0807F7D000F852E030000837F14000F84240300008B0E", "note": "Cash bindings: property lookup"},
+  {"offset": "1050", "bytes": "554889E541574156415541545350448B6F1C4C8B3F4C8B67", "note": "Cash bindings: native lock"},
+  {"offset": "1000", "bytes": "488B074C8B4708FF4F1875374989C1488D70FF48C7C1FFFF", "note": "Cash bindings: native unlock"}
  ],
  "mods": [
   {
@@ -27,8 +53,8 @@
    "name_ar": "الكاش",
    "item": "96F2DE61",
    "default": 20000,
-   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load.",
-   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
+   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -47,8 +73,8 @@
    "name_ar": "المخزن",
    "item": "A1768710",
    "default": 20000,
-   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write.",
-   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. الشاشة الرئيسية تتحدّث بعد أي إيداع أو سحب $1.",
+   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
+   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -61,6 +87,19 @@
    "sibling_of": "gta6_cash",
    "hint_ar": "يحط فلوس المخزن اللي في البيت (الحد 20,000).",
    "hint_en": "Sets the money in your home stash (max 20,000)."
+  },
+  {
+   "id": "gta6_cash_redraw",
+   "name": "Cash Update Hud (Experimental)",
+   "name_ar": "تحديث الكاش التجريبي",
+   "type": "ncall",
+   "category": "Money",
+   "description": "Run updates the live cash listener bindings through the normal property setter and reports accepted balances. Event only repeats the previous notification experiment. Visible HUD redraw still needs console testing.",
+   "description_ar": "تشغيل يحدّث ارتباطات الرصيد الحالية ويعرض المبالغ المقبولة. الإشعار فقط يكرر التجربة السابقة. تحديث الشاشة يحتاج إلى اختبار على الجهاز.",
+   "hint_en": "Set Cash (wallet) or Home stash first, then run this while unpaused and check the in-game balance.",
+   "hint_ar": "غيّر الكاش أو المخزن أولًا، ثم اضغط هنا واللعبة شغالة وراقب رصيد الشاشة.",
+   "options": [{ "name": "Run", "name_ar": "تشغيل", "steps": [{ "special": "cash_bindings" }] }, { "name": "Event only", "name_ar": "الإشعار فقط", "steps": [{ "special": "cash_redraw" }] }],
+   "onionhen": []
   },
   {
    "id": "gta6_clock_speed",
@@ -1023,6 +1062,15 @@
    "hint_en": "Sets the weather immediately: sunny, rain, thunder, hurricane..."
   }
  ],
+ "cash_refresh": {
+  "cave": "8F69A00",
+  "player": "DCDBCB0",
+  "component": "1ADFF60",
+  "total": "1ADDA40",
+  "amount": "1ADDB30",
+  "emit": "3BA9540",
+  "note": "Money > Cash Update Hud (Experimental): Run uses the bounded synchronous binding stub at 8F69400, gathering balances and invoking normal live-listener property setters under the native lock. Event only uses the previous notification stub at 8F69A00. Neither confirms visible HUD redraw."
+ },
  "nativehook": {
   "got": "A3EA780",
   "cave": "8F6BE00",

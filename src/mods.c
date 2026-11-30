@@ -24,6 +24,7 @@
 #include <string.h>
 #include "mods.h"
 #include "ps5rpc.h"
+#include "ped_switch.h"
 static int jbool_m(JNode *n, const char *k);
 
 Pack g_packs[32]; int g_npacks;
@@ -33,6 +34,12 @@ void (*mods_log)(const char *fmt, ...) = nolog;
 static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
+static int cash_redraw(Mod *m, uint32_t pid, int bindings);
+static int wanted_clear(Mod *m, uint32_t pid);
+static int wanted_six(Mod *m, uint32_t pid);
+static int weapon_give(Mod *m, uint32_t pid, uint32_t item);
+static int ped_switch(Mod *m, uint32_t pid, int restore);
+static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected);
 const unsigned char *mods_vs_batch(int *len);
 static int ps_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
@@ -143,6 +150,7 @@ static int load_text(const char *t, const char *fn) {
         p->nh_shook = json_str(nh, "script_hook", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_hook", "0")) : 0;
         p->nh_scave = json_str(nh, "script_cave", NULL) ? p->base + parse_hex_u64(json_str(nh, "script_cave", "0")) : 0;
     }
+    p->cash_refresh = json_get(r, "cash_refresh");
 mods:;
     JNode *ms = json_get(r, "mods");
     int added = 0;
@@ -476,10 +484,31 @@ static int stamina_max(Pack *p, uint32_t pid, double value, int restore) {
 
 static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
     Pack *p = m->pack; Opt *o = &m->opt[opt];
-    if (nc_ensure_hook(p, pid) != 0) return -1;
+    int hook_ready = 0;
     const char *sn[8]; uint64_t sv[8][4]; int ns = 0;
     for (int i = 0; i < o->nns; i++) {
         NStep *st = &o->ns[i]; uint64_t a[16]; int na = 0;
+        if (st->special && !strcmp(st->special, "weapon_give")) {
+            if (weapon_give(m, pid, (uint32_t)st->sval) != 0) return -1;
+            continue;
+        }
+        if (st->special && !strcmp(st->special, "wanted_clear")) {
+            if (wanted_clear(m, pid) != 0) return -1;
+            continue;
+        }
+        if (st->special && !strcmp(st->special, "wanted_six")) {
+            if (wanted_six(m, pid) != 0) return -1;
+            continue;
+        }
+        if (st->special && (!strcmp(st->special, "cash_redraw") || !strcmp(st->special, "cash_bindings"))) {
+            if (cash_redraw(m, pid, !strcmp(st->special, "cash_bindings")) != 0) return -1;
+            continue;
+        }
+        if (st->special && (!strcmp(st->special, "ped_nearby") || !strcmp(st->special, "ped_restore"))) {
+            if (ped_switch(m, pid, !strcmp(st->special, "ped_restore")) != 0) return -1;
+            continue;
+        }
+        if (!hook_ready) { if (nc_ensure_hook(p, pid) != 0) return -1; hook_ready = 1; }
         if (st->special) {   /* built-in step that is not a native call */
             if (!strcmp(st->special, "stamina_max") || !strcmp(st->special, "stamina_restore")) {
                 if (stamina_max(p, pid, st->sval, !strcmp(st->special, "stamina_restore")) != 0) return -1;
@@ -639,7 +668,7 @@ static int vs_parse(Pack *p, Mod *m, JNode *j) {
 }
 
 static void vs_phase(Mod *m, int phase) { m->vs_phase = phase; mods_progress(m); }
-static int vs_fail(Mod *m, int result) { m->vs_result = result; return -1; }
+static int vs_fail(Mod *m, int result) { m->vs_result = result; mods_progress(m); return -1; }
 
 static int vs_ensure_thunk(Mod *m, uint32_t pid) {
     unsigned char cur[VS_THUNK_LEN];
@@ -719,7 +748,7 @@ static int vs_release(Mod *m, uint32_t pid, uint64_t scr) {
 const unsigned char *mods_vs_batch(int *len) { *len = (int)sizeof vs_batch_code; return vs_batch_code; }
 
 static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code, int len, const char *what) {
-    unsigned char cur[256];
+    unsigned char cur[2048];
     if (len > (int)sizeof cur || rpc_read(pid, addr, cur, len) != 0) { mods_log("  x %s: area not readable", what); return -1; }
     if (!memcmp(cur, code, len)) return 0;
     for (int i = 0; i < len; i++) if (cur[i]) { mods_log("  x %s: the area is not empty (another patch?) - nothing written", what); return -1; }
@@ -728,11 +757,227 @@ static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code
     return 0;
 }
 
+#include "stub_cash.h"
+#include "stub_cash_bindings.h"
+#define CASH_BINDINGS_CAVE 0x8F69400ULL
+const unsigned char *mods_cash_stub(int *len) { *len = (int)sizeof cash_refresh_code; return cash_refresh_code; }
+
+/* Read-only samples around the call, not a claim about the exact instant of
+ * emission or whether the HUD consumed an event. Offsets from this eboot's
+ * event queue, listener registration and bridge callback disassembly. */
+static void cash_event_sample(Pack *p, uint32_t pid, const char *when) {
+    unsigned char gate = 0; uint64_t manager = 0, pool = 0; uint32_t routes = 0, used = 0, cap = 0;
+    if (rpc_read(pid, p->base + 0xc354f30, &gate, 1) || rpc_read(pid, p->base + 0xdcecd10, &manager, 8) ||
+        rpc_read(pid, p->base + 0xc3551f8, &pool, 8)) {
+        mods_log("  cash event sample %s: globals unreadable", when); return;
+    }
+    int route_ok = manager && !rpc_read(pid, manager + 0x4f4 + 0x9a * 0x10, &routes, 4);
+    int pool_ok = pool && !rpc_read(pid, pool + 0xc, &cap, 4) && !rpc_read(pid, pool + 0x10, &used, 4);
+    mods_log("  cash event sample %s: bridge %u, manager %s, routes %s%u, pool %s%u/%u",
+             when, gate, manager ? "present" : "absent", route_ok ? "" : "unavailable/", routes,
+             pool_ok ? "" : "unavailable/", used, cap);
+}
+
+/* Explicit experimental action; quantity writes never trigger it automatically.
+ * All balances are read inside one game-thread visit, using the same helpers as 0x01EDD780.
+ * Event only calls the emitter. Run also traverses live listener bindings under
+ * the native lock and invokes their normal typed setter callbacks synchronously.
+ */
+static int cash_redraw(Mod *m, uint32_t pid, int bindings) {
+    Pack *p = m->pack;
+    if (!p->cash_refresh) { mods_log("  - cash redraw is not configured for this build"); return -1; }
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave) {
+        mods_log("  - cash redraw skipped (build/script hook not verified)"); return -1;
+    }
+    static const char *keys[] = { "player", "component", "total", "amount", "emit" };
+    uint64_t a[7], out[8] = {0};
+    uint64_t caveoff = parse_hex_u64(json_str(p->cash_refresh, "cave", "0"));
+    uint64_t cave = p->base + caveoff;
+    if (caveoff < 0x8F69400 || caveoff > 0x8F6A180 - sizeof cash_refresh_code) {
+        mods_log("  - cash redraw skipped (invalid stub location)"); return -1;
+    }
+    if (bindings && (sizeof cash_bindings_code > 0x400 ||
+        ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, cave, sizeof cash_refresh_code))) {
+        mods_log("  - cash bindings skipped (invalid code range)"); return -1;
+    }
+    for (int i = 0; i < 5; i++) {
+        uint64_t off = parse_hex_u64(json_str(p->cash_refresh, keys[i], "0"));
+        if (!off) { mods_log("  - cash redraw skipped (missing %s)", keys[i]); return -1; }
+        a[i] = p->base + off;
+    }
+    /* Do not share code bytes with any installed hook or spawner stub. */
+    if (ranges_overlap(cave, sizeof cash_refresh_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof cash_refresh_code, p->nh_scave, SC_CAVE_LEN) ||
+        (bindings && (ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, p->nh_cave, NC_CAVE_LEN) ||
+                      ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, p->nh_scave, SC_CAVE_LEN)))) {
+        mods_log("  - cash redraw skipped (stub overlaps hook)"); return -1;
+    }
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof cash_refresh_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof cash_refresh_code, s->pl_batch, sizeof vs_batch_code)) ||
+             (bindings && (ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, s->vs_thunk, VS_THUNK_LEN) ||
+                           (s->pl_batch && ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, s->pl_batch, sizeof vs_batch_code)))))) {
+            mods_log("  - cash redraw skipped (stub overlaps spawner)"); return -1;
+        }
+    }
+    /* Install/verify code before making the script entry point reachable. No pad hook needed. */
+    a[5] = p->base; a[6] = cave;
+    uint64_t entry = bindings ? p->base + CASH_BINDINGS_CAVE : cave;
+    cash_event_sample(p, pid, "before");
+    if (vs_ensure_code(pid, cave, cash_refresh_code, sizeof cash_refresh_code, "cash refresh stub") != 0 ||
+        (bindings && vs_ensure_code(pid, entry, cash_bindings_code, sizeof cash_bindings_code, "cash binding stub") != 0) ||
+        nc_ensure_script_hook(p, pid) != 0 || nc_call(p, pid, entry, a, bindings ? 7 : 5, bindings ? 8 : 5, out, 5, 1) != 0) {
+        mods_log("  - cash redraw call did not complete"); return -1;
+    }
+    cash_event_sample(p, pid, "after");
+    if (bindings && out[5] == 4) { mods_log("  - cash bindings: property manager absent"); return -1; }
+    if (out[0] != 1) { mods_log("  - cash redraw found no player inventory"); return -1; }
+    if (bindings) {
+        const char *reason = out[5] == 1 ? "dispatched" : out[5] == 2 ? "bridge disabled" :
+                             out[5] == 3 ? "property storage inactive" : out[5] == 5 ? "cash listener absent" :
+                             out[5] == 6 ? "routing scan limit" : "unknown status";
+        mods_log("  cash bindings: %s; listeners %llu; accepted combined=%u wallet=%u stash=%u other=%u",
+                 reason, (unsigned long long)out[7], !!(out[6] & 1), !!(out[6] & 2), !!(out[6] & 4), !!(out[6] & 8));
+    }
+    mods_log("  cash refresh call completed (wallet %lld, stash %lld); HUD redraw unconfirmed",
+             (long long)out[2], (long long)out[3]);
+    return bindings && (out[5] != 1 || !(out[6] & 2)) ? -1 : 0;
+}
+
 static int pl_ok(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
 static void pl_pos(const unsigned char *ent, float *x, float *y, float *z) {   /* ent = the first 0xA0 bytes of an entity */
     float fx, fy, fz; int16_t sx, sy;
     memcpy(&fx, ent + 0x70, 4); memcpy(&fy, ent + 0x74, 4); memcpy(&fz, ent + 0x78, 4); memcpy(&sx, ent + 0x7C, 2); memcpy(&sy, ent + 0x7E, 2);
     *x = fx + 32.0f * sx; *y = fy + 32.0f * sy; *z = fz;
+}
+
+#include "stub_ped.h"
+#include "ped_signatures.h"
+const unsigned char *mods_ped_stub(int *len) { *len = (int)sizeof ped_switch_code; return ped_switch_code; }
+
+static int ped_result(Mod *m, const char *text, int ok) {
+    snprintf(m->rtext, sizeof m->rtext, "%s", text); m->status = ST_ON;
+    mods_log("  %s", text); return ok ? 0 : -1;
+}
+
+/* Selection is read-only RPC; generation/identity and component checks are repeated
+ * inside the locked script-thread stub before the real reference is constructed. */
+static int ped_switch(Mod *m, uint32_t pid, int restore) {
+    return ped_switch_target(m, pid, restore, 0);
+}
+
+static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected) {
+    Pack *p = m->pack;
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
+        return ped_result(m, "Build not verified", 0);
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof ped_signatures / sizeof ped_signatures[0]; i++) {
+        if (rpc_read(pid, p->base + ped_signatures[i].off, sig, sizeof sig) || memcmp(sig, ped_signatures[i].bytes, sizeof sig)) {
+            mods_log("  x ped helper signature differs at module offset %llX", (unsigned long long)ped_signatures[i].off);
+            return ped_result(m, "Ped build check failed", 0);
+        }
+    }
+    uint64_t player = 0, pool = 0, objects = 0, controls = 0; uint32_t h[2], mask = 0, component_id = 0, ph = 0;
+    unsigned char P[0xa0], E[0xa0];
+    if (rpc_read(pid, p->base + PED_PLAYER, &player, 8) || !player || rpc_read(pid, player, P, sizeof P))
+        return ped_result(m, "No player in story mode", 0);
+    memcpy(&component_id, P + 0x9c, 4);
+    if (rpc_read(pid, p->base + PED_POOL, &pool, 8) || !pool || rpc_read(pid, pool, &objects, 8) ||
+        rpc_read(pid, pool + 8, h, 8) || rpc_read(pid, pool + 0x20, &controls, 8) || rpc_read(pid, pool + 0x28, &mask, 4) ||
+        !objects || !controls || !mask || h[0] < sizeof E || h[0] > 0x10000 || !h[1] || h[1] > PED_MAX_CAP ||
+        (component_id & 0x1ffff) >= h[1] || (component_id & 0x3e0000) != 0x60000 ||
+        objects + (uint64_t)(component_id & 0x1ffff) * h[0] != player || P[0x30] != 3)
+        return ped_result(m, "Ped pool invalid", 0);
+    uint32_t player_state = 0;
+    if (rpc_read(pid, controls + (uint64_t)(component_id & 0x1ffff) * 4, &player_state, 4) || (~player_state & mask))
+        return ped_result(m, "Current ped slot inactive", 0);
+    ph = (player_state & 0x7fe0000) | (component_id & 0x1ffff);
+    mods_log("  ped pool: capacity %u, stride %X, active mask %X; player component %X, pool handle %X", h[1], h[0], mask, component_id, ph);
+
+    struct { uint64_t ptr; uint32_t handle; float distance; } pick[8]; int npick = 0;
+    if (restore) {
+        if (p->ped_pid != pid || !p->ped_original)
+            return ped_result(m, "No original character saved", 0);
+        if (player == p->ped_original && ph == p->ped_original_handle)
+            return ped_result(m, "Already original character", 1);
+        pick[0].ptr = p->ped_original; pick[0].handle = p->ped_original_handle; pick[0].distance = 0; npick = 1;
+    } else if (selected) {
+        if (selected < objects || (selected - objects) % h[0] || (selected - objects) / h[0] >= h[1])
+            return ped_result(m, "Created ped not in pool", 0);
+        uint32_t slot = (uint32_t)((selected - objects) / h[0]), state = 0;
+        if (rpc_read(pid, controls + slot * 4, &state, 4) || (~state & mask))
+            return ped_result(m, "Created ped inactive", 0);
+        pick[0].ptr = selected; pick[0].handle = (state & 0x7fe0000) | slot;
+        pick[0].distance = 0; npick = 1;
+    } else {
+        float px, py, pz; pl_pos(P, &px, &py, &pz);
+        if (!pl_ok(px) || !pl_ok(py) || !pl_ok(pz)) return ped_result(m, "Player position invalid", 0);
+        uint32_t *state = malloc((size_t)h[1] * 4);
+        if (!state || rpc_read(pid, controls, state, h[1] * 4)) { free(state); return ped_result(m, "Ped pool unreadable", 0); }
+        unsigned active = 0, unreadable = 0, wrong_type = 0, wrong_id = 0, bad_pos = 0, outside = 0, in_range = 0;
+        for (unsigned i = 0; i < h[1]; i++) {
+            uint64_t ptr = objects + (uint64_t)i * h[0]; uint32_t id = 0;
+            if (ptr == player || (~state[i] & mask)) continue;
+            active++;
+            if (rpc_read(pid, ptr, E, sizeof E)) { unreadable++; continue; }
+            memcpy(&id, E + 0x9c, 4);
+            if (E[0x30] != 3) { wrong_type++; continue; }
+            if ((id & 0x1ffff) != i || (id & 0x3e0000) != 0x60000) { wrong_id++; continue; }
+            /* Pool generation is independent of the component ID above. */
+            uint32_t handle = (state[i] & 0x7fe0000) | i;
+            float x, y, z; pl_pos(E, &x, &y, &z);
+            if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z)) { bad_pos++; continue; }
+            float dx = x - px, dy = y - py, dz = z - pz, d = dx * dx + dy * dy + dz * dz;
+            if (!(d <= 900.0f)) { outside++; continue; }
+            in_range++;
+            int k = npick;
+            if (k == 8) { if (d >= pick[7].distance) continue; k = 7; } else npick++;
+            while (k > 0 && d < pick[k - 1].distance) { pick[k] = pick[k - 1]; k--; }
+            pick[k].ptr = ptr; pick[k].handle = handle; pick[k].distance = d;
+        }
+        free(state);
+        mods_log("  ped scan: %u active others, %u unreadable, %u wrong type, %u bad component IDs, %u bad positions, %u outside 30m, %u nearby", active, unreadable, wrong_type, wrong_id, bad_pos, outside, in_range);
+        mods_log("  player position: %.2f %.2f %.2f; selected %d candidates", px, py, pz, npick);
+        if (!npick) return ped_result(m, "No nearby ped within 30 m", 0);
+    }
+    uint64_t cave = p->base + PED_CAVE;
+    if (sizeof ped_switch_code > PED_CAVE_LIMIT - PED_CAVE ||
+        ranges_overlap(cave, sizeof ped_switch_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_switch_code, p->nh_scave, SC_CAVE_LEN)) return ped_result(m, "Ped stub area invalid", 0);
+    if (p->cash_refresh && ranges_overlap(cave, sizeof ped_switch_code,
+        p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))
+        return ped_result(m, "Ped/cash stub overlap", 0);
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof ped_switch_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof ped_switch_code, s->pl_batch, sizeof vs_batch_code))))
+            return ped_result(m, "Ped/spawner stub overlap", 0);
+    }
+    if (vs_ensure_code(pid, cave, ped_switch_code, sizeof ped_switch_code, "ped switch stub") || nc_ensure_script_hook(p, pid))
+        return ped_result(m, "Ped hook not installed", 0);
+    for (int i = 0; i < npick; i++) {
+        uint64_t a[4] = {p->base, pick[i].handle, player, pick[i].ptr}, out[8] = {0};
+        mods_log("  ped target handle %X (%s), flags 0 0 0", pick[i].handle, restore ? "original" : "nearby");
+        /* Remember before dispatch too: an uncertain timeout can complete later.
+         * A rejected attempt leaves restore reporting "Already original". */
+        if (!restore && (!p->ped_original || p->ped_pid != pid)) {
+            p->ped_original = player; p->ped_original_handle = ph; p->ped_pid = pid;
+        }
+        if (nc_call(p, pid, cave, a, 4, 6, out, 5, 1)) return ped_result(m, "Ped call did not complete", 0);
+        if (out[0] == PED_SWITCH_OK && out[1] == player && out[2] == pick[i].ptr && out[3] == ph && out[4] == pick[i].handle) {
+            uint64_t actual = 0;
+            if (rpc_read(pid, p->base + PED_PLAYER, &actual, 8) || actual != pick[i].ptr)
+                return ped_result(m, "Player change unconfirmed", 0);
+            return ped_result(m, restore ? "Original character restored" : "Player changed", 1);
+        }
+        mods_log("  ped refused: status %llu, detail %llu", (unsigned long long)out[0], (unsigned long long)out[5]);
+        if (out[0] == PED_COMPONENTS || out[0] == PED_STALE || out[0] == PED_IN_VEHICLE) continue;
+        return ped_result(m, out[0] == PED_REJECTED ? "Switch rejected by game" : "Ped validation failed", 0);
+    }
+    return ped_result(m, restore ? "Original unavailable/on vehicle" : "No compatible on-foot ped", 0);
 }
 
 /* 0 = moved, 1 = left where it is (logged why), -1 = the call did not run */
@@ -884,26 +1129,9 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
     return rc;
 }
 
-/* ---------- pspawn: ped models (EXPERIMENTAL) ----------
- * Creates a ped (person or animal) next to the player, and optionally makes it the player.
- * The model is loaded exactly like a vehicle model (vs_load above; that sequence is known to work on a console).
- * Then, with natives from XeMo's GTA VI native DB:
- *   PLAYER_PED_ID, GET_ENTITY_COORDS(ped, 1)                      pad thread, both marked confirmed
- *   CREATE_PED(model hash, Vector3 pos, float heading, p3)        script thread, marked likely; p3 unknown
- *   CHANGE_PLAYER_PED(0, new ped, p2, p3, p4)                     script thread, marked confirmed; flags unknown
- * and the model request is released. A Vector3 is 16 bytes in two slots. The position is the player's, moved
- * 1.5 m along x, but only if the two slots GET_ENTITY_COORDS returned decode as four packed floats that look
- * like a map position. Otherwise nothing is created: an unknown layout must not be passed on as a position.
- * opts: bit 0 = become this ped, bit 1 = CREATE_PED p3, bits 2..4 = CHANGE_PLAYER_PED p2, p3, p4. */
+/* ---------- pspawn: model picker and raw creation queue (experimental) ---------- */
 static int ps_parse(Pack *p, Mod *m, JNode *j) {
     if (!p->has_nh || !p->nh_shook || !p->nh_scave) { mods_log("! %s: pspawn needs nativehook with script_hook/script_cave", m->name); return 1; }
-    static const char *keys[] = { "native_player_ped_id", "native_get_entity_coords", "native_create_ped", "native_change_player_ped" };
-    uint64_t *dst[] = { &m->vs_n_ped_id, &m->vs_n_coords, &m->ps_n_create, &m->ps_n_change };
-    for (int i = 0; i < 4; i++) {
-        uint64_t v = parse_hex_u64(json_str(j, keys[i], "0"));
-        if (!v) { mods_log("! %s: pspawn needs \"%s\"", m->name, keys[i]); return 1; }
-        *dst[i] = p->base + v;
-    }
     m->vs_timeout = (int)json_num(j, "timeout_ms", 6000);
     if (m->vs_timeout < 500 || m->vs_timeout > 60000) return 1;
     JNode *vl = json_get(j, "peds");
@@ -922,67 +1150,377 @@ static int ps_parse(Pack *p, Mod *m, JNode *j) {
     return 0;
 }
 
-static int ps_plausible(float v) { return v == v && v > -100000.0f && v < 100000.0f; }
+#include "stub_ped_create.h"
+#include "ped_create.h"
+#include "ped_create_signatures.h"
+
+static void pc_u32(unsigned char *b, unsigned off, uint32_t x) { memcpy(b + off, &x, 4); }
+static void pc_u64(unsigned char *b, unsigned off, uint64_t x) { memcpy(b + off, &x, 8); }
+/* All ordinary C calls for creation use the existing SysV thunk on the script
+ * entry, preserving the model request in mailbox slots 10..15. */
+static int pc_cfunc(Mod *sm, uint32_t pid, uint64_t fn, uint64_t x, uint64_t y, uint64_t *out) {
+    uint64_t a[9] = {fn, x, y};
+    return nc_call(sm->pack, pid, sm->vs_thunk, a, 9, 1, out, 5, 1);
+}
 
 static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
     Pack *p = m->pack; Mod *sm = NULL;
-    int become = opts & 1, p3 = (opts >> 1) & 1, f2 = (opts >> 2) & 1, f3 = (opts >> 3) & 1, f4 = (opts >> 4) & 1;
-    if (idx < 0 || idx >= m->nveh) return -1;
+    if (idx < 0 || idx >= m->nveh || opts != 1) return -1;
+    m->vs_sel = idx; m->vs_ms = 0;
+    if (p->verified != 1) return vs_fail(m, VS_BUILD_MISMATCH);
+    /* Validate both creation and the proven swap before any game call. */
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof ped_create_signatures / sizeof ped_create_signatures[0]; i++)
+        if (rpc_read(pid, p->base + ped_create_signatures[i].off, sig, 24) || memcmp(sig, ped_create_signatures[i].bytes, 24)) {
+            mods_log("  x ped creation helper signature differs"); return vs_fail(m, VS_BUILD_MISMATCH);
+        }
+    for (unsigned i = 0; i < sizeof ped_signatures / sizeof ped_signatures[0]; i++)
+        if (rpc_read(pid, p->base + ped_signatures[i].off, sig, 24) || memcmp(sig, ped_signatures[i].bytes, 24))
+            return vs_fail(m, VS_BUILD_MISMATCH);
     for (int q = 0; q < g_nmods; q++) if (g_mods[q].pack == p && g_mods[q].type == MT_VSPAWN) sm = &g_mods[q];
-    if (!sm) { mods_log("  x ped models need the vehicle spawner definitions"); return vs_fail(m, VS_ERROR); }
-    if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
-    VehModel *vm = &m->veh[idx];
-    int rc = -1; uint64_t ped = 0; uint32_t handle = 0;
-    m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
+    if (!sm) return vs_fail(m, VS_ERROR);
+    if (__sync_lock_test_and_set(&vs_active, 1)) return vs_fail(m, VS_BUSY);
+    int rc = -1, ld = -2, uncertain = 0; uint64_t ped = 0, block = 0, out[8] = {0}; uint32_t handle = 0;
+    VehModel *vm = &m->veh[idx]; m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
     vs_phase(m, VS_PREPARING);
-    mods_log("  model: %s (%s; create p3=%d%s)", vm->display ? vm->display : vm->model, become ? "become" : "spawn", p3, become ? (f2 ? (f3 ? (f4 ? ", switch 1 1 1" : ", switch 1 1 0") : (f4 ? ", switch 1 0 1" : ", switch 1 0 0")) : (f3 ? (f4 ? ", switch 0 1 1" : ", switch 0 1 0") : (f4 ? ", switch 0 0 1" : ", switch 0 0 0"))) : "");
-
-    int ld = vs_load(sm, m, pid, vm->hash, &ped, &handle);
-    if (ld == 1) {
-        vs_phase(m, VS_SPAWNING);
-        uint64_t none[1] = {0}, ref[4] = {0}, pos[4] = {0}, ent[4] = {0}, sw[4] = {0}; float f[4]; int broken = 0;
-        /* every call in here is sent with keep_tail: the model request lives in the mailbox scratch slots */
-        if (nc_call(p, pid, m->vs_n_ped_id, none, 0, 2, ref, 1, 1) != 0) broken = 1;
-        else {
-            uint64_t a[3] = { ref[0], ref[1], 1 };
-            if (nc_call(p, pid, m->vs_n_coords, a, 3, 3, pos, 1, 1) != 0) broken = 1;
-        }
-        if (!broken) {
-            memcpy(f, pos, 16);
-            mods_log("  info: ped ref %016llX %016llX, coords raw %016llX %016llX %016llX (as floats %.2f %.2f %.2f %.2f)",
-                     (unsigned long long)ref[0], (unsigned long long)ref[1], (unsigned long long)pos[0], (unsigned long long)pos[1], (unsigned long long)pos[2], f[0], f[1], f[2], f[3]);
-            int looks_ok = (ref[0] || ref[1]) && pos[2] == 0 && ps_plausible(f[0]) && ps_plausible(f[1]) && ps_plausible(f[2]) &&
-                           (f[0] > 0.01f || f[0] < -0.01f || f[1] > 0.01f || f[1] < -0.01f);
-            if (!looks_ok) {
-                mods_log("  x the player position did not come back in the expected format: nothing created");
-                m->vs_result = VS_ERROR;
-            } else if (nc_ensure_script_hook(p, pid) != 0) {
-                m->vs_result = VS_ERROR;
-            } else {
-                uint64_t ps[2]; f[0] += 1.5f; memcpy(ps, f, 16);
-                uint64_t c[5] = { vm->hash, ps[0], ps[1], 0 /* heading 0.0f */, (uint64_t)p3 };
-                if (nc_call(p, pid, m->ps_n_create, c, 5, 2, ent, 5, 1) != 0) broken = 1;
-                else if (!ent[0] && !ent[1]) {
-                    mods_log("  ? the create call ran but returned no ped");
-                    m->vs_result = VS_OK_UNCONFIRMED; rc = 0;
-                } else {
-                    mods_log("  ✓ ped created after %u ms (ref %016llX %016llX)", m->vs_ms, (unsigned long long)ent[0], (unsigned long long)ent[1]);
-                    m->vs_result = VS_OK; rc = 0;
-                    if (become) {
-                        uint64_t s[6] = { 0, ent[0], ent[1], (uint64_t)f2, (uint64_t)f3, (uint64_t)f4 };
-                        if (nc_call(p, pid, m->ps_n_change, s, 6, 1, sw, 5, 1) != 0) { broken = 1; rc = -1; }
-                        else if (!(sw[0] & 0xFF)) { mods_log("  ? the switch call returned 0: you may still be the old character"); m->vs_result = VS_OK_UNCONFIRMED; }
-                        else mods_log("  ✓ switch call returned 1");
-                    }
-                }
-            }
-        }
-        if (broken) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
+    mods_log("  model: %s; spawn and become (raw creation queue)", vm->display ? vm->display : vm->model);
+    uint64_t cave = p->base + PC_CAVE;
+    if (sizeof ped_create_code > PC_LIMIT - PC_CAVE ||
+        ranges_overlap(cave, sizeof ped_create_code, sm->vs_thunk, VS_THUNK_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, sm->pl_batch, sizeof vs_batch_code) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->nh_scave, SC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->base + PED_CAVE, sizeof ped_switch_code) ||
+        (p->cash_refresh && ranges_overlap(cave, sizeof ped_create_code,
+          p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))) goto done;
+    ld = vs_load(sm, m, pid, vm->hash, &ped, &handle);
+    if (ld != 1) goto done;
+    if (vs_ensure_code(pid, cave, ped_create_code, sizeof ped_create_code, "ped creation adapter") || nc_ensure_script_hook(p, pid)) goto done;
+    unsigned char player[0xa0], b[PC_SIZE] = {0}; float x, y, z, fwd[3];
+    uint64_t current = 0;
+    if (rpc_read(pid, p->base + PED_PLAYER, &current, 8) || current != ped ||
+        rpc_read(pid, ped, player, sizeof player)) {
+        mods_log("  x player changed while loading the model"); goto done;
     }
+    pl_pos(player, &x, &y, &z); memcpy(fwd, player + 0x50, 12);
+    float len2 = fwd[0]*fwd[0] + fwd[1]*fwd[1] + fwd[2]*fwd[2];
+    if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z) || !(len2 > 0.5f && len2 < 1.5f)) {
+        mods_log("  x player position/orientation invalid"); goto done;
+    }
+    uint64_t encoded_model = 0;
+    if (rpc_read(pid, p->nh_mb + VS_SCRATCH + 8, &encoded_model, 8)) goto done;
+    if (pc_cfunc(sm, pid, p->base + PC_ALLOC, PC_SIZE, 16, &block) || !block) goto done;
+    pc_u64(b, 0, p->base); pc_u32(b, 20, 1); pc_u64(b, 32, block);
+    unsigned char *d = b + PC_DESC;
+    d[0] = 1; pc_u32(d, 4, 7); d[8] = 6; pc_u32(d, 12, (uint32_t)encoded_model);
+    memcpy(d + 0x10, player + 0x40, 48);
+    float pos[4] = {x + 1.5f*fwd[0], y + 1.5f*fwd[1], z + 0.15f, 0}; memcpy(d + 0x40, pos, 16);
+    d[0x61]=d[0x62]=d[0x63]=d[0x64]=d[0x6d]=d[0x73]=1;
+    pc_u64(d, 0x78, 0xdffffffffULL); pc_u64(d, 0xa4, 0x10);
+    pc_u32(d, 0x10c, 0x1ffff); pc_u64(d, 0x128, 0xffffffff0001ffffULL);
+    memcpy(d + 0x15c, ped_create_tail, 16);
+    /* First closure captures the exact entity delivered by the engine. Copy and
+     * destructor callbacks retain/release this heap block. Other callbacks are
+     * empty except an unconditional ready predicate; no VM result is fabricated. */
+    unsigned char *cb = b + PC_CALLBACKS;
+    pc_u64(cb, 0, block + 32); pc_u64(cb, 8, cave + PC_CREATED);
+    pc_u64(cb, 16, cave + PC_COPY); pc_u64(cb, 24, cave + PC_DROP);
+    pc_u64(cb, 0x48, cave + PC_READY);
+    if (rpc_write_verified(pid, block, b, sizeof b)) {
+        pc_cfunc(sm, pid, p->base + PC_FREE, block, 0, out); block = 0; goto done;
+    }
+    uint64_t a[3] = {p->base, 0, block};
+    vs_phase(m, VS_SPAWNING);
+    if (nc_call(p, pid, cave, a, 3, 1, out, 5, 1)) { uncertain = 1; goto done; }
+    if ((uint32_t)out[0] == 0xffffffff) { mods_log("  x creation queue rejected the model"); goto done; }
+    mods_log("  ped creation queued; waiting for the engine's entity callback");
+    DWORD t0 = GetTickCount(); uint32_t status = 0; uint64_t target = 0;
+    for (;;) {
+        unsigned char result[32];
+        if (rpc_read(pid, block, result, sizeof result)) goto done;
+        memcpy(&status, result + 16, 4); memcpy(&target, result + 8, 8);
+        if (status) break;
+        if (GetTickCount() - t0 >= 10000) break;
+        Sleep(100);
+    }
+    if (status != 1 || !target) {
+        mods_log("  x creation not confirmed within 10 s; a pending job may still complete later");
+        m->vs_result = VS_OK_UNCONFIRMED; goto done;
+    }
+    mods_log("  ped creation callback received; validating the new character");
+    if (ped_switch_target(m, pid, 0, target)) {
+        mods_log("  x ped was created, but character switch was refused"); m->vs_result = VS_OK_UNCONFIRMED; goto done;
+    }
+    m->vs_result = VS_OK; rc = 0;
+    mods_log("  selected model created and current player verified");
+done:
+    if (block && !uncertain && rpc_connected()) {
+        uint64_t a[3] = {p->base, 1, block};
+        if (nc_call(p, pid, cave, a, 3, 1, out, 5, 1)) mods_log("  ped job host reference retained after uncertain cleanup");
+    }
+    if (uncertain) mods_log("  ped creation call uncertain; result storage retained for a possible late callback");
     if (ld >= -1) vs_finish(sm, m, pid);
-    vs_phase(m, VS_IDLE);
-    __sync_lock_release(&vs_active);
-    return rc;
+    if (m->vs_result == VS_NONE) m->vs_result = rpc_connected() ? VS_ERROR : VS_NOT_PICKED_UP;
+    vs_phase(m, VS_IDLE); __sync_lock_release(&vs_active); return rc;
+}
+
+#include "wanted_clear.h"
+#include "wanted_clear_signatures.h"
+#include "stub_wanted_clear.h"
+#include "wanted_six.h"
+#include "wanted_six_signatures.h"
+#include "stub_wanted_six.h"
+
+static int wanted_six(Mod *m, uint32_t pid) {
+    Pack *p=m->pack;
+    if (p->verified!=1 || !p->has_nh || !p->nh_shook || !p->nh_scave) return -1;
+    unsigned char signature[24];
+    for (unsigned index=0; index<sizeof wanted_six_signatures/sizeof wanted_six_signatures[0]; index++) {
+        if (rpc_read(pid,p->base+wanted_six_signatures[index].off,signature,sizeof signature) ||
+            memcmp(signature,wanted_six_signatures[index].bytes,sizeof signature)) {
+            mods_log("  x six stars: helper signature mismatch"); return -1;
+        }
+    }
+    uint64_t player=0,cave=p->base+WS_CAVE;
+    if (rpc_read(pid,p->base+WS_PLAYER,&player,8) || !player) {
+        mods_log("  x six stars: no player in story mode"); return -1;
+    }
+    if (sizeof wanted_six_code>WS_LIMIT-WS_CAVE ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->nh_cave,NC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->nh_scave,SC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+PED_CAVE,sizeof ped_switch_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+PC_CAVE,sizeof ped_create_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+WC_CAVE,sizeof wanted_clear_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+0x8F6A180,0x480) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+CASH_BINDINGS_CAVE,sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave,sizeof wanted_six_code,
+            p->base+parse_hex_u64(json_str(p->cash_refresh,"cave","0")),sizeof cash_refresh_code))) return -1;
+    for (int index=0; index<g_nmods; index++) {
+        Mod *other=&g_mods[index];
+        if (other->pack==p && other->type==MT_VSPAWN &&
+            (ranges_overlap(cave,sizeof wanted_six_code,other->vs_thunk,VS_THUNK_LEN) ||
+             (other->pl_batch && ranges_overlap(cave,sizeof wanted_six_code,other->pl_batch,sizeof vs_batch_code)))) return -1;
+    }
+    uint64_t args[2]={p->base,player},out[8]={0};
+    if (vs_ensure_code(pid,cave,wanted_six_code,sizeof wanted_six_code,"six-star stub") ||
+        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,2,8,out,5,1)) {
+        snprintf(m->rtext,sizeof m->rtext,"Six stars unconfirmed");
+        mods_log("  x six stars: script call unconfirmed"); return -1;
+    }
+    mods_log("  six stars: status %llu, threshold %llu, point ceiling %llu, max level %llu",
+        (unsigned long long)out[0],(unsigned long long)out[1],(unsigned long long)out[2],(unsigned long long)out[7]);
+    if (out[0]!=WS_SUBMITTED || !out[1] || out[2]<out[1] || out[7]<6 || out[5]!=player || !out[6]) {
+        snprintf(m->rtext,sizeof m->rtext,"Six stars not verified"); return -1;
+    }
+    DWORD started=GetTickCount();
+    do {
+        uint64_t actual=0,owner=0; uint32_t wanted[2]={0},cap=0;
+        if (rpc_read(pid,p->base+WS_PLAYER,&actual,8) || actual!=player ||
+            rpc_read(pid,out[6]+8,&owner,8) || (owner&~15ULL)!=player ||
+            rpc_read(pid,out[6]+0x5ef8,wanted,sizeof wanted) ||
+            rpc_read(pid,p->base+WS_ACTIVE_CAP,&cap,4)) break;
+        if (wanted[1]==6 && wanted[0]>=out[1] && cap>=out[1]) {
+            snprintf(m->rtext,sizeof m->rtext,"6 stars verified"); m->status=ST_ON;
+            mods_log("  six stars verified: %u stars, %u points; point ceiling %u",wanted[1],wanted[0],cap);
+            return 0;
+        }
+        Sleep(25);
+    } while (GetTickCount()-started<2000);
+    snprintf(m->rtext,sizeof m->rtext,"Six stars unconfirmed");
+    mods_log("  x six stars: engine did not reach six stars within readback window"); return -1;
+}
+
+static int wanted_clear(Mod *m, uint32_t pid) {
+    Pack *p = m->pack;
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave) {
+        mods_log("  x wanted clear: build/script entry not verified"); return -1;
+    }
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof wanted_clear_signatures / sizeof wanted_clear_signatures[0]; i++)
+        if (rpc_read(pid, p->base + wanted_clear_signatures[i].off, sig, 24) ||
+            memcmp(sig, wanted_clear_signatures[i].bytes, 24)) {
+            mods_log("  x wanted clear: helper signature differs at %llX", (unsigned long long)wanted_clear_signatures[i].off); return -1;
+        }
+    uint64_t player = 0, cave = p->base + WC_CAVE;
+    unsigned char ent[0xa0]; uint32_t id = 0;
+    if (rpc_read(pid, p->base + WC_PLAYER, &player, 8) || !player || rpc_read(pid, player, ent, sizeof ent)) {
+        mods_log("  x wanted clear: no player in story mode"); return -1;
+    }
+    memcpy(&id, ent + 0x9c, 4);
+    if (ent[0x30] != 3 || (id & 0x3e0000) != 0x60000 || (id & 0x1ffff) == 0x1ffff) {
+        mods_log("  x wanted clear: invalid player identity"); return -1;
+    }
+    /* Pool generations differ from the typed component ID at ped+0x9c.
+     * The recognition map keeps all upper control bits (0xfffe0000),
+     * unlike the 0x07fe0000 native handle used by ped switching. */
+    uint64_t pool=0, objects=0, controls=0; uint32_t h[2], mask=0, state=0;
+    uint32_t slot=id&0x1ffff;
+    if (rpc_read(pid,p->base+WC_POOL,&pool,8) || !pool ||
+        rpc_read(pid,pool,&objects,8) || rpc_read(pid,pool+8,h,8) ||
+        rpc_read(pid,pool+0x20,&controls,8) || rpc_read(pid,pool+0x28,&mask,4) ||
+        !objects || !controls || !mask || h[0]<sizeof ent || h[0]>0x10000 ||
+        !h[1] || h[1]>PED_MAX_CAP || slot>=h[1] || objects+(uint64_t)slot*h[0]!=player ||
+        rpc_read(pid,controls+(uint64_t)slot*4,&state,4) || (~state&mask)) {
+        mods_log("  x wanted clear: player pool invalid"); return -1;
+    }
+    uint32_t handle=(state&0xfffe0000)|slot;
+    if (sizeof wanted_clear_code > WC_LIMIT - WC_CAVE ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->nh_scave, SC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + PED_CAVE, sizeof ped_switch_code) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + PC_CAVE, sizeof ped_create_code) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave, sizeof wanted_clear_code,
+          p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))) {
+        mods_log("  x wanted clear: code range overlaps another feature"); return -1;
+    }
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof wanted_clear_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof wanted_clear_code, s->pl_batch, sizeof vs_batch_code)))) return -1;
+    }
+    uint64_t a[3] = {p->base, player, handle}, out[8] = {0};
+    if (vs_ensure_code(pid, cave, wanted_clear_code, sizeof wanted_clear_code, "wanted clear stub") ||
+        nc_ensure_script_hook(p, pid) || nc_call(p, pid, cave, a, 3, 8, out, 5, 1)) {
+        mods_log("  x wanted clear: script call did not complete; reset unconfirmed"); return -1;
+    }
+    if (out[0]!=WC_OK && out[0]!=WC_UNCONFIRMED) {
+        mods_log("  x wanted clear: reset not verified (status %llu)",(unsigned long long)out[0]); return -1;
+    }
+    mods_log("  wanted reset: stars %llu -> %llu, points %llu -> %llu; stored search records remaining %llu/3",
+             (unsigned long long)out[1], (unsigned long long)out[3], (unsigned long long)out[2],
+             (unsigned long long)out[4], (unsigned long long)(out[5]&0xff));
+    mods_log("  tracked recognition associations: %s", (out[5]>>8) ? "still present" : "none reported");
+    if (out[0] != WC_OK || out[3] || out[4] || out[5] || !out[6] || out[7] != player) {
+        mods_log("  x wanted clear: reset not verified (status %llu)", (unsigned long long)out[0]); return -1;
+    }
+    /* Do not equate empty incident handles with forgotten appearance. The
+     * appearance consumers test two profile-valid bytes per region and report
+     * counts in three separate banks. These are read-only RPC checks. */
+    unsigned flags=0, reports=0; unsigned char rec[0xe0], count;
+    for (unsigned i=0; i<3; i++) {
+        uint32_t incident=0;
+        if (rpc_read(pid,out[6]+0x56c0+i*0x1e0,rec,sizeof rec) ||
+            rpc_read(pid,out[6]+0x5f81+i*0x2290,&count,1)) {
+            mods_log("  x wanted clear: recognition readback unreadable"); return -1;
+        }
+        memcpy(&incident,rec,4);
+        if (incident!=0x1ffff) { mods_log("  x wanted clear: search record changed during readback"); return -1; }
+        flags+=(rec[0x7e]!=0)+(rec[0xde]!=0); reports+=count;
+    }
+    mods_log("  local appearance flags remaining %u/6; witness reports %u",flags,reports);
+    uint64_t actual=0, owner=0, live_pool=0; uint32_t live_state=0, wanted[2];
+    if (flags || reports || rpc_read(pid,out[6]+8,&owner,8) || (owner&~15ULL)!=player ||
+        rpc_read(pid,out[6]+0x5ef8,wanted,8) || wanted[0] || wanted[1] ||
+        rpc_read(pid,p->base+WC_POOL,&live_pool,8) || live_pool!=pool ||
+        rpc_read(pid,controls+(uint64_t)slot*4,&live_state,4) ||
+        (~live_state&mask) || ((live_state&0xfffe0000)|slot)!=handle ||
+        rpc_read(pid,p->base+WC_PLAYER,&actual,8) || actual!=player) {
+        mods_log("  x wanted clear: recognition reset not verified after readback"); return -1;
+    }
+    mods_log("  wanted clear: zero stars/points, empty search records verified; local appearance/report state clear and tracked lookup empty; appearance HUD effect needs console testing");
+    return 0;
+}
+
+#include "weapon_give.h"
+#include "weapon_grants.h"
+#include "weapon_give_signatures.h"
+#include "stub_weapon_give.h"
+
+static int weapon_result(Mod *m, const char *text, int ok) {
+    snprintf(m->rtext,sizeof m->rtext,"%s",text); m->status=ST_ON;
+    mods_log("  weapon: %s",text); return ok ? 0 : -1;
+}
+
+static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
+    Pack *p=m->pack;
+    if (p->verified!=1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
+        return weapon_result(m,"Build not verified",0);
+    const WeaponGrant *grant=NULL;
+    for (unsigned i=0; i<sizeof weapon_grants/sizeof weapon_grants[0]; i++)
+        if (weapon_grants[i].spec==item) { grant=&weapon_grants[i]; break; }
+    if (!grant) {
+        mods_log("  weapon spec %08X: no verified standalone grant action",item);
+        return weapon_result(m,"No standalone grant available",0);
+    }
+    unsigned char sig[24],ent[0xa0]; uint64_t player=0; uint32_t id=0;
+    for (unsigned i=0; i<sizeof weapon_give_signatures/sizeof weapon_give_signatures[0]; i++)
+        if (rpc_read(pid,p->base+weapon_give_signatures[i].off,sig,24) || memcmp(sig,weapon_give_signatures[i].bytes,24))
+            return weapon_result(m,"Helper signature mismatch",0);
+    if (rpc_read(pid,p->base+WG_PLAYER,&player,8) || !player || rpc_read(pid,player,ent,sizeof ent))
+        return weapon_result(m,"No player in story mode",0);
+    memcpy(&id,ent+0x9c,4);
+    if (ent[0x30]!=3 || (id&0x3e0000)!=0x60000 || (id&0x1ffff)==0x1ffff)
+        return weapon_result(m,"Invalid player identity",0);
+    /* Engine MOVZX at 0x1ADC3A1/0x1ADC811 reads only a 16-bit count.
+     * The next word belongs to other table metadata, not this count. */
+    uint64_t table=0; uint16_t count=0; uint32_t lo=0,hi;
+    int table_rc=rpc_read(pid,p->base+WG_TABLE,&table,8);
+    int count_rc=rpc_read(pid,p->base+WG_COUNT,&count,sizeof count);
+    mods_log("  weapon item %08X: give table %s, count(u16) %u, reads table=%d count=%d",item,
+        table ? "present" : "missing",(unsigned)count,table_rc,count_rc);
+    if (table_rc || !table || count_rc || !count || count>8192)
+        return weapon_result(m,"Item table unavailable",0);
+    hi=count;
+    while (lo<hi) {
+        uint32_t mid=lo+(hi-lo)/2,key=0;
+        if (rpc_read(pid,table+(uint64_t)mid*24,&key,4)) return weapon_result(m,"Item table unreadable",0);
+        if (key<grant->action) lo=mid+1; else hi=mid;
+    }
+    unsigned char row[24]; uint32_t key=0; uint64_t entries=0; uint16_t nentries=0;
+    if (lo>=count) return weapon_result(m,"Standalone grant not in table",0);
+    if (rpc_read(pid,table+(uint64_t)lo*24,row,sizeof row)) return weapon_result(m,"Item table unreadable",0);
+    memcpy(&key,row,4); memcpy(&entries,row+8,8); memcpy(&nentries,row+16,2);
+    if (key!=grant->action || !entries || nentries!=1) return weapon_result(m,"Standalone grant not in table",0);
+    uint64_t operation=0,vt=0,predicate=0; unsigned char op[48]; uint32_t fields[4];
+    if (rpc_read(pid,entries,&operation,8) || !operation || rpc_read(pid,operation,op,sizeof op))
+        return weapon_result(m,"Grant action unreadable",0);
+    memcpy(&vt,op,8); memcpy(&predicate,op+16,8); memcpy(fields,op+24,sizeof fields);
+    if (vt!=p->base+WG_ADD_VTABLE || predicate || fields[0]!=grant->direct || fields[1]!=grant->preset ||
+        fields[2]!=grant->kit || fields[3]!=grant->quantity || op[40]!=grant->flags)
+        return weapon_result(m,"Grant action changed",0);
+    mods_log("  weapon spec %08X: standalone grant %08X",item,grant->action);
+    uint64_t cave=p->base+WG_CAVE;
+    if (sizeof weapon_give_code>WG_LIMIT-WG_CAVE ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->nh_cave,NC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->nh_scave,SC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+PED_CAVE,sizeof ped_switch_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+PC_CAVE,sizeof ped_create_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+WC_CAVE,sizeof wanted_clear_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+CASH_BINDINGS_CAVE,sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave,sizeof weapon_give_code,
+            p->base+parse_hex_u64(json_str(p->cash_refresh,"cave","0")),sizeof cash_refresh_code)))
+        return weapon_result(m,"Weapon stub overlap",0);
+    for (int i=0; i<g_nmods; i++) {
+        Mod *s=&g_mods[i];
+        if (s->pack==p && s->type==MT_VSPAWN &&
+            (ranges_overlap(cave,sizeof weapon_give_code,s->vs_thunk,VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave,sizeof weapon_give_code,s->pl_batch,sizeof vs_batch_code))))
+            return weapon_result(m,"Weapon stub overlap",0);
+    }
+    uint64_t args[8]={p->base,player,item,grant->action,operation,
+        grant->direct|((uint64_t)grant->preset<<32),grant->kit|((uint64_t)grant->quantity<<32),grant->flags};
+    uint64_t out[7]={0},actual=0;
+    snprintf(m->rtext,sizeof m->rtext,"Requesting...");
+    if (vs_ensure_code(pid,cave,weapon_give_code,sizeof weapon_give_code,"weapon grant stub") ||
+        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,8,7,out,5,1))
+        return weapon_result(m,"Request unconfirmed; see log",0);
+    mods_log("  weapon item %08X: status %llu, transaction %08X, failure sentinel %08X",item,
+        (unsigned long long)out[0],(unsigned)(uint32_t)out[2],(unsigned)(uint32_t)out[3]);
+    mods_log("  weapon inventory %08X: local transaction route",(unsigned)(uint32_t)out[6]);
+    if (out[0]==WG_ACCEPTED && out[1]==item && out[2]!=out[3] && out[4]==player && out[5] &&
+        !rpc_read(pid,p->base+WG_PLAYER,&actual,8) && actual==player) {
+        mods_log("  inventory request accepted; check the weapon wheel. Possession/equipping is not verified.");
+        return weapon_result(m,"Request accepted",1);
+    }
+    const char *reason=out[0]==WG_NO_INVENTORY ? "No character inventory" :
+        out[0]==WG_INVALID_INVENTORY ? "Inventory identity invalid" :
+        out[0]==WG_NOT_READY ? "Inventory not ready" :
+        out[0]==WG_UNKNOWN_ITEM ? "Standalone grant not in table" :
+        out[0]==WG_WRONG_ACTION ? "Grant target not verified" :
+        out[0]==WG_REJECTED ? "Game rejected request" : "Request not verified";
+    return weapon_result(m,reason,0);
 }
 
 /* ---------- invitem: كمية عنصر في مخزون اللاعب (الكاش والمخزن في GTA VI) ----------
@@ -1078,6 +1616,7 @@ void mod_refresh(Mod *m, uint32_t pid) {
         break; }
     case MT_VSPAWN: case MT_PSPAWN: m->status = ST_NA; break;   /* the result of the last spawn is in vs_result */
     case MT_NCALL:   /* most calls have no readable state; "read" names a read-only probe */
+        if (m->rkind && !strcmp(m->rkind, "action")) break; /* explicit action result, retained for the UI */
         m->status = ST_NA; m->rtext[0] = 0;
         if (m->rkind && !strcmp(m->rkind, "clock")) m->status = clock_state(pid, m->rtext, sizeof m->rtext);
         else if (m->rkind && !strcmp(m->rkind, "stamina")) {

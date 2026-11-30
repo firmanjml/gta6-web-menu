@@ -1,0 +1,1511 @@
+{
+ "_about": "99 named weapon specs. Each request selects its source spec; the adapter resolves only a verified single-operation grant action for that spec. 43 standalone mappings are currently verified; other choices fail without game writes. Inventory aliases are retained as search/provenance fields, not grant-action IDs. See docs/weapon-menu.md.",
+ "extends": "PPSA38500",
+ "version": "01.002.001",
+ "mods": [
+  {
+   "id": "gta6_give_weapon",
+   "name": "Give weapon",
+   "type": "ncall",
+   "category": "Weapons",
+   "description": "Weapon inventory grant requests.",
+   "hint_en": "Choose a weapon to request it once. 43 choices have verified standalone actions; others report unavailable. Check the weapon wheel after Request accepted.",
+   "read": "action",
+   "searchable": true,
+   "options": [
+    {
+     "name": "AdB M350",
+     "item": "WEAPONSPEC_HEAVY_COMBATMG_DEFAULT",
+     "hash": "D1882243",
+     "source_spec": "WEAPONSPEC_HEAVY_COMBATMG_DEFAULT",
+     "source_hash": "D1882243",
+     "grant_id_kind": "reference_candidate",
+     "group": "Heavy weapons",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3515359811
+      }
+     ]
+    },
+    {
+     "name": "Goodwin LMG 6",
+     "item": "WEAPONSPEC_HEAVY_GPMG_DEFAULT",
+     "hash": "F2FB85F4",
+     "source_spec": "WEAPONSPEC_HEAVY_GPMG_DEFAULT",
+     "source_hash": "F2FB85F4",
+     "grant_id_kind": "reference_candidate",
+     "group": "Heavy weapons",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4076570100
+      }
+     ]
+    },
+    {
+     "name": "Arras Bullhead",
+     "item": "WEAPONSPEC_LAUNCHED_SPEARGUN_DEFAULT",
+     "hash": "9C7767FE",
+     "source_spec": "WEAPONSPEC_LAUNCHED_SPEARGUN_DEFAULT",
+     "source_hash": "9C7767FE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Launchers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2625071102
+      }
+     ]
+    },
+    {
+     "name": "Deever Tech GLR40",
+     "item": "WEAPONSPEC_LAUNCHED_GRENADE_DEFAULT",
+     "hash": "7115D13A",
+     "source_spec": "WEAPONSPEC_LAUNCHED_GRENADE_DEFAULT",
+     "source_hash": "7115D13A",
+     "grant_id_kind": "reference_candidate",
+     "group": "Launchers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1897255226
+      }
+     ]
+    },
+    {
+     "name": "Hauners H-AT",
+     "item": "WEAPONSPEC_LAUNCHED_RPG_DEFAULT",
+     "hash": "1FEF3CBD",
+     "source_spec": "WEAPONSPEC_LAUNCHED_RPG_DEFAULT",
+     "source_hash": "1FEF3CBD",
+     "grant_id_kind": "reference_candidate",
+     "group": "Launchers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 535772349
+      }
+     ]
+    },
+    {
+     "name": "Hillinger Boomer",
+     "item": "WEAPONSPEC_LAUNCHED_COMPACTGL_DEFAULT",
+     "hash": "9A605B86",
+     "source_spec": "WEAPONSPEC_LAUNCHED_COMPACTGL_DEFAULT",
+     "source_hash": "9A605B86",
+     "grant_id_kind": "reference_candidate",
+     "group": "Launchers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2590006150
+      }
+     ]
+    },
+    {
+     "name": "Aluminum Bat",
+     "item": "WEAPONSPEC_MELEE_BAT_METAL",
+     "hash": "A856495A",
+     "source_spec": "WEAPONSPEC_MELEE_BAT_METAL",
+     "source_hash": "A856495A",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2824227162
+      }
+     ]
+    },
+    {
+     "name": "Baseball Bat",
+     "item": "weapon_melee_bat",
+     "hash": "9F870712",
+     "source_spec": "WEAPONSPEC_MELEE_BAT_DEFAULT",
+     "source_hash": "29E48687",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 702842503
+      }
+     ]
+    },
+    {
+     "name": "Baton",
+     "item": "weapon_melee_baton",
+     "hash": "42E64E68",
+     "source_spec": "WEAPONSPEC_MELEE_BATON_DEFAULT",
+     "source_hash": "304358ED",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 809720045
+      }
+     ]
+    },
+    {
+     "name": "Brass Knuckles",
+     "item": "weapon_melee_knuckle",
+     "hash": "A219CC0B",
+     "source_spec": "WEAPONSPEC_MELEE_KNUCKLE_DEFAULT",
+     "source_hash": "E9578D10",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3914829072
+      }
+     ]
+    },
+    {
+     "name": "Bushcraft Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_FIXED",
+     "hash": "8D6185FC",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_FIXED",
+     "source_hash": "8D6185FC",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2371978748
+      }
+     ]
+    },
+    {
+     "name": "Chef's Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_CHEF_01A",
+     "hash": "98E79C22",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_CHEF_01A",
+     "source_hash": "98E79C22",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2565315618
+      }
+     ]
+    },
+    {
+     "name": "Claw Hammer (Melee Hammer 01A)",
+     "item": "weapon_melee_hammer",
+     "hash": "EE655336",
+     "source_spec": "WEAPONSPEC_MELEE_HAMMER_01A",
+     "source_hash": "F59F9D17",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4120878359
+      }
+     ]
+    },
+    {
+     "name": "Claw Hammer (Melee Hammer 03A)",
+     "item": "WEAPONSPEC_MELEE_HAMMER_03A",
+     "hash": "573FE73A",
+     "source_spec": "WEAPONSPEC_MELEE_HAMMER_03A",
+     "source_hash": "573FE73A",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1463805754
+      }
+     ]
+    },
+    {
+     "name": "Claw Hammer (Melee Hammerlady 01)",
+     "item": "WEAPONSPEC_MELEE_HAMMERLADY_01",
+     "hash": "3BB4EDF6",
+     "source_spec": "WEAPONSPEC_MELEE_HAMMERLADY_01",
+     "source_hash": "3BB4EDF6",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1001713142
+      }
+     ]
+    },
+    {
+     "name": "Cleaver",
+     "item": "WEAPONSPEC_MELEE_CLEAVER_01A",
+     "hash": "D5B28DE0",
+     "source_spec": "WEAPONSPEC_MELEE_CLEAVER_01A",
+     "source_hash": "D5B28DE0",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3585248736
+      }
+     ]
+    },
+    {
+     "name": "Club Hammer",
+     "item": "WEAPONSPEC_MELEE_TOOLHAMMER_02A",
+     "hash": "92B24A47",
+     "source_spec": "WEAPONSPEC_MELEE_TOOLHAMMER_02A",
+     "source_hash": "92B24A47",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2461157959
+      }
+     ]
+    },
+    {
+     "name": "Combat Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_COMBAT",
+     "hash": "4969611C",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_COMBAT",
+     "source_hash": "4969611C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1231642908
+      }
+     ]
+    },
+    {
+     "name": "Crowbar",
+     "item": "WEAPONSPEC_MELEE_CROWBAR_01A",
+     "hash": "D39BACD9",
+     "source_spec": "WEAPONSPEC_MELEE_CROWBAR_01A",
+     "source_hash": "D39BACD9",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3550194905
+      }
+     ]
+    },
+    {
+     "name": "Diving Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_DIVER",
+     "hash": "EC26DA4A",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_DIVER",
+     "source_hash": "EC26DA4A",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3961969226
+      }
+     ]
+    },
+    {
+     "name": "EDC Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_EDC",
+     "hash": "BB98E9A9",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_EDC",
+     "source_hash": "BB98E9A9",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3147360681
+      }
+     ]
+    },
+    {
+     "name": "Fillet Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_FILLET",
+     "hash": "1F1A340C",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_FILLET",
+     "source_hash": "1F1A340C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 521810956
+      }
+     ]
+    },
+    {
+     "name": "Hunting Knife",
+     "item": "weapon_melee_knife",
+     "hash": "DB21AC8C",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_DEFAULT",
+     "source_hash": "6B992EEE",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1805201134
+      }
+     ]
+    },
+    {
+     "name": "Machete",
+     "item": "weapon_melee_machete",
+     "hash": "28950C71",
+     "source_spec": "WEAPONSPEC_MELEE_MACHETE_DEFAULT",
+     "source_hash": "ED6E6008",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3983433736
+      }
+     ]
+    },
+    {
+     "name": "Mallet",
+     "item": "WEAPONSPEC_MELEE_MALLETHAMMER_01A",
+     "hash": "72E7B75C",
+     "source_spec": "WEAPONSPEC_MELEE_MALLETHAMMER_01A",
+     "source_hash": "72E7B75C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1927788380
+      }
+     ]
+    },
+    {
+     "name": "Pipe",
+     "item": "WEAPONSPEC_MELEE_PIPE_01A",
+     "hash": "2EDAFB4B",
+     "source_spec": "WEAPONSPEC_MELEE_PIPE_01A",
+     "source_hash": "2EDAFB4B",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 786103115
+      }
+     ]
+    },
+    {
+     "name": "Pipe Wrench (Melee Wrench 01A)",
+     "item": "WEAPONSPEC_MELEE_WRENCH_01A",
+     "hash": "DC972F17",
+     "source_spec": "WEAPONSPEC_MELEE_WRENCH_01A",
+     "source_hash": "DC972F17",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3700895511
+      }
+     ]
+    },
+    {
+     "name": "Pipe Wrench (Melee Wrench 01B)",
+     "item": "WEAPONSPEC_MELEE_WRENCH_01B",
+     "hash": "2ADA4BA0",
+     "source_spec": "WEAPONSPEC_MELEE_WRENCH_01B",
+     "source_hash": "2ADA4BA0",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 718949280
+      }
+     ]
+    },
+    {
+     "name": "Pool Cue",
+     "item": "weapon_melee_poolcue",
+     "hash": "252AA32C",
+     "source_spec": "WEAPONSPEC_MELEE_POOLCUE_DEFAULT",
+     "source_hash": "25DCBACC",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 635222732
+      }
+     ]
+    },
+    {
+     "name": "Shovel",
+     "item": "WEAPONSPEC_MELEE_SHOVEL_01A",
+     "hash": "FB1F3128",
+     "source_spec": "WEAPONSPEC_MELEE_SHOVEL_01A",
+     "source_hash": "FB1F3128",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4213125416
+      }
+     ]
+    },
+    {
+     "name": "Sledgehammer",
+     "item": "weapon_melee_sledgehammer",
+     "hash": "E5A93A13",
+     "source_spec": "WEAPONSPEC_MELEE_SLEDGEHAMMER_01A",
+     "source_hash": "027DF103",
+     "grant_id_kind": "inventory_alias",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 41808131
+      }
+     ]
+    },
+    {
+     "name": "Spade",
+     "item": "WEAPONSPEC_MELEE_SPADE_01A",
+     "hash": "44B3E022",
+     "source_spec": "WEAPONSPEC_MELEE_SPADE_01A",
+     "source_hash": "44B3E022",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1152639010
+      }
+     ]
+    },
+    {
+     "name": "Survival Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_SURVIVAL",
+     "hash": "A17B7528",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_SURVIVAL",
+     "source_hash": "A17B7528",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2709222696
+      }
+     ]
+    },
+    {
+     "name": "Switchblade",
+     "item": "WEAPONSPEC_MELEE_KNIFE_SWITCHBLADE",
+     "hash": "3DEF9F33",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_SWITCHBLADE",
+     "source_hash": "3DEF9F33",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1039114035
+      }
+     ]
+    },
+    {
+     "name": "Torque Wrench",
+     "item": "WEAPONSPEC_MELEE_TORQUEWRENCH_01A",
+     "hash": "C64CC482",
+     "source_spec": "WEAPONSPEC_MELEE_TORQUEWRENCH_01A",
+     "source_hash": "C64CC482",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3326919810
+      }
+     ]
+    },
+    {
+     "name": "Vegetable Knife",
+     "item": "WEAPONSPEC_MELEE_KNIFE_VEGETABLE_01A",
+     "hash": "8A545EC9",
+     "source_spec": "WEAPONSPEC_MELEE_KNIFE_VEGETABLE_01A",
+     "source_hash": "8A545EC9",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2320785097
+      }
+     ]
+    },
+    {
+     "name": "Wrench",
+     "item": "WEAPONSPEC_MELEE_SPANNER_04A",
+     "hash": "6531E559",
+     "source_spec": "WEAPONSPEC_MELEE_SPANNER_04A",
+     "source_hash": "6531E559",
+     "grant_id_kind": "reference_candidate",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1697768793
+      }
+     ]
+    },
+    {
+     "name": "Ayo! Security!",
+     "item": "WEAPONSPEC_DREQUAN_01",
+     "hash": "0E4BF0BB",
+     "source_spec": "WEAPONSPEC_DREQUAN_01",
+     "source_hash": "0E4BF0BB",
+     "grant_id_kind": "reference_candidate",
+     "group": "Other weapons",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 239857851
+      }
+     ]
+    },
+    {
+     "name": "Duke 1922",
+     "item": "weapon_pistol_service",
+     "hash": "62FDA717",
+     "source_spec": "WEAPONSPEC_PISTOL_SERVICE_DEFAULT",
+     "source_hash": "63701876",
+     "grant_id_kind": "inventory_alias",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1668290678
+      }
+     ]
+    },
+    {
+     "name": "Fairview Kalinga .50",
+     "item": "WEAPONSPEC_PISTOL_FIFTYCAL_DEFAULT",
+     "hash": "29EB8AE0",
+     "source_spec": "WEAPONSPEC_PISTOL_FIFTYCAL_DEFAULT",
+     "source_hash": "29EB8AE0",
+     "grant_id_kind": "reference_candidate",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 703302368
+      }
+     ]
+    },
+    {
+     "name": "Girardi ES18",
+     "item": "WEAPONSPEC_PISTOL_MILITARY_BURST",
+     "hash": "B46F4EFE",
+     "source_spec": "WEAPONSPEC_PISTOL_MILITARY_BURST",
+     "source_hash": "B46F4EFE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3027193598
+      }
+     ]
+    },
+    {
+     "name": "Girardi ES9",
+     "item": "weapon_pistol_military",
+     "hash": "D5DC4865",
+     "source_spec": "WEAPONSPEC_PISTOL_MILITARY_DEFAULT",
+     "source_hash": "362C337E",
+     "grant_id_kind": "inventory_alias",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 908866430
+      }
+     ]
+    },
+    {
+     "name": "Klose K17",
+     "item": "weapon_pistol_polymer",
+     "hash": "63573CFA",
+     "source_spec": "WEAPONSPEC_PISTOL_POLYMER_DEFAULT",
+     "source_hash": "5875B5DC",
+     "grant_id_kind": "inventory_alias",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1484109276
+      }
+     ]
+    },
+    {
+     "name": "Klose K17 MCD",
+     "item": "WEAPONSPEC_PISTOL_POLYMER_AUTO",
+     "hash": "58A6DAA2",
+     "source_spec": "WEAPONSPEC_PISTOL_POLYMER_AUTO",
+     "source_hash": "58A6DAA2",
+     "grant_id_kind": "reference_candidate",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1487329954
+      }
+     ]
+    },
+    {
+     "name": "Pistol",
+     "item": "WEAPONSPEC_PISTOL_FIFTYCAL_ARCADE_TOPDOWN",
+     "hash": "7F0243FE",
+     "source_spec": "WEAPONSPEC_PISTOL_FIFTYCAL_ARCADE_TOPDOWN",
+     "source_hash": "7F0243FE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2130854910
+      }
+     ]
+    },
+    {
+     "name": "Schlamm DRX",
+     "item": "weapon_pistol_tactical",
+     "hash": "20BEE50F",
+     "source_spec": "WEAPONSPEC_PISTOL_TACTICAL_DEFAULT",
+     "source_hash": "9FCAD864",
+     "grant_id_kind": "inventory_alias",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2680871012
+      }
+     ]
+    },
+    {
+     "name": "Scorpio Nipper .38",
+     "item": "weapon_pistol_civilian",
+     "hash": "809294A5",
+     "source_spec": "WEAPONSPEC_PISTOL_CIVILIAN_DEFAULT",
+     "source_hash": "A0F6D6A7",
+     "grant_id_kind": "inventory_alias",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2700531367
+      }
+     ]
+    },
+    {
+     "name": "Duke Mustang .357",
+     "item": "WEAPONSPEC_REVOLVER_MAGNUM_DEFAULT",
+     "hash": "63900E61",
+     "source_spec": "WEAPONSPEC_REVOLVER_MAGNUM_DEFAULT",
+     "source_hash": "63900E61",
+     "grant_id_kind": "reference_candidate",
+     "group": "Revolvers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1670385249
+      }
+     ]
+    },
+    {
+     "name": "Hawk & Little .38",
+     "item": "WEAPONSPEC_REVOLVER_CIVILIAN_DEFAULT",
+     "hash": "B0942FB7",
+     "source_spec": "WEAPONSPEC_REVOLVER_CIVILIAN_DEFAULT",
+     "source_hash": "B0942FB7",
+     "grant_id_kind": "reference_candidate",
+     "group": "Revolvers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2962501559
+      }
+     ]
+    },
+    {
+     "name": "Hawk & Little Morgan",
+     "item": "WEAPONSPEC_REVOLVER_LONG_DEFAULT",
+     "hash": "796A1F2A",
+     "source_spec": "WEAPONSPEC_REVOLVER_LONG_DEFAULT",
+     "source_hash": "796A1F2A",
+     "grant_id_kind": "reference_candidate",
+     "group": "Revolvers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2036997930
+      }
+     ]
+    },
+    {
+     "name": "Scorpio Akulus",
+     "item": "WEAPONSPEC_REVOLVER_HEAVY_DEFAULT",
+     "hash": "A96D4140",
+     "source_spec": "WEAPONSPEC_REVOLVER_HEAVY_DEFAULT",
+     "source_hash": "A96D4140",
+     "grant_id_kind": "reference_candidate",
+     "group": "Revolvers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2842509632
+      }
+     ]
+    },
+    {
+     "name": "Wortham WCR1",
+     "item": "WEAPONSPEC_REVOLVER_COMPACT_DEFAULT",
+     "hash": "40C2BFB8",
+     "source_spec": "WEAPONSPEC_REVOLVER_COMPACT_DEFAULT",
+     "source_hash": "40C2BFB8",
+     "grant_id_kind": "reference_candidate",
+     "group": "Revolvers",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1086504888
+      }
+     ]
+    },
+    {
+     "name": "AdB FRA",
+     "item": "WEAPONSPEC_AUTORIFLE_BATTLE_DEFAULT",
+     "hash": "D20C3144",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_BATTLE_DEFAULT",
+     "source_hash": "D20C3144",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3524014404
+      }
+     ]
+    },
+    {
+     "name": "Assault Rifle",
+     "item": "WEAPONSPEC_AUTORIFLE_SPECIAL_ARCADE_TOPDOWN",
+     "hash": "A13BCF8E",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_SPECIAL_ARCADE_TOPDOWN",
+     "source_hash": "A13BCF8E",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2705051534
+      }
+     ]
+    },
+    {
+     "name": "Duke 556",
+     "item": "weapon_autorifle_carbine",
+     "hash": "90B5D44C",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_CARBINE_DEFAULT",
+     "source_hash": "298D4E30",
+     "grant_id_kind": "inventory_alias",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 697126448
+      }
+     ]
+    },
+    {
+     "name": "Hawk & Little Mediator",
+     "item": "weapon_tacrifle_carbine",
+     "hash": "ABAAB924",
+     "source_spec": "WEAPONSPEC_TACRIFLE_CARBINE_DEFAULT",
+     "source_hash": "E685E32F",
+     "grant_id_kind": "inventory_alias",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3867534127
+      }
+     ]
+    },
+    {
+     "name": "Hillinger Heathen",
+     "item": "WEAPONSPEC_AUTORIFLE_BULLPUP_DEFAULT",
+     "hash": "1CDD313E",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_BULLPUP_DEFAULT",
+     "source_hash": "1CDD313E",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 484258110
+      }
+     ]
+    },
+    {
+     "name": "Hillinger M306",
+     "item": "weapon_tacrifle_marksman",
+     "hash": "26CE0483",
+     "source_spec": "WEAPONSPEC_TACRIFLE_MARKSMAN_DEFAULT",
+     "source_hash": "ACBF3E81",
+     "grant_id_kind": "inventory_alias",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2898214529
+      }
+     ]
+    },
+    {
+     "name": "Hillinger M306 TMR",
+     "item": "WEAPONSPEC_TACRIFLE_MARKSMAN_ADV",
+     "hash": "CF339C0D",
+     "source_spec": "WEAPONSPEC_TACRIFLE_MARKSMAN_ADV",
+     "source_hash": "CF339C0D",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3476265997
+      }
+     ]
+    },
+    {
+     "name": "Kozlov Hind",
+     "item": "WEAPONSPEC_AUTORIFLE_ASSAULT_SHORT",
+     "hash": "01B42DD9",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_ASSAULT_SHORT",
+     "source_hash": "01B42DD9",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 28585433
+      }
+     ]
+    },
+    {
+     "name": "Kozlov KZ-59",
+     "item": "WEAPONSPEC_AUTORIFLE_ASSAULT_DEFAULT",
+     "hash": "5DD5E66D",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_ASSAULT_DEFAULT",
+     "source_hash": "5DD5E66D",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1574299245
+      }
+     ]
+    },
+    {
+     "name": "Vom Feuer VF-G1",
+     "item": "WEAPONSPEC_AUTORIFLE_SPECIAL_DEFAULT",
+     "hash": "B371B958",
+     "source_spec": "WEAPONSPEC_AUTORIFLE_SPECIAL_DEFAULT",
+     "source_hash": "B371B958",
+     "grant_id_kind": "reference_candidate",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3010574680
+      }
+     ]
+    },
+    {
+     "name": "Wortham W-14",
+     "item": "weapon_tacrifle_hunting",
+     "hash": "DA6EA1DD",
+     "source_spec": "WEAPONSPEC_TACRIFLE_HUNTING_DEFAULT",
+     "source_hash": "77080F3E",
+     "grant_id_kind": "inventory_alias",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1997016894
+      }
+     ]
+    },
+    {
+     "name": "Wortham W-22",
+     "item": "weapon_tacrifle_sporting",
+     "hash": "1EF1556B",
+     "source_spec": "WEAPONSPEC_TACRIFLE_SPORTING_DEFAULT",
+     "source_hash": "5694B416",
+     "grant_id_kind": "inventory_alias",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1452586006
+      }
+     ]
+    },
+    {
+     "name": "AdB PD-90",
+     "item": "WEAPONSPEC_SMG_ASSAULT_DEFAULT",
+     "hash": "78F78BAD",
+     "source_spec": "WEAPONSPEC_SMG_ASSAULT_DEFAULT",
+     "source_hash": "78F78BAD",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2029489069
+      }
+     ]
+    },
+    {
+     "name": "BZI Vatra",
+     "item": "WEAPONSPEC_SMG_HEAVY_DEFAULT",
+     "hash": "5EA6E528",
+     "source_spec": "WEAPONSPEC_SMG_HEAVY_DEFAULT",
+     "source_hash": "5EA6E528",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1587995944
+      }
+     ]
+    },
+    {
+     "name": "Deever Tech DSG",
+     "item": "WEAPONSPEC_SMG_TACTICAL_DEFAULT",
+     "hash": "3B209582",
+     "source_spec": "WEAPONSPEC_SMG_TACTICAL_DEFAULT",
+     "source_hash": "3B209582",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 991991170
+      }
+     ]
+    },
+    {
+     "name": "Schlamm DW-9",
+     "item": "WEAPONSPEC_SMG_COMBATPDW_DEFAULT",
+     "hash": "42A2194A",
+     "source_spec": "WEAPONSPEC_SMG_COMBATPDW_DEFAULT",
+     "source_hash": "42A2194A",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1117919562
+      }
+     ]
+    },
+    {
+     "name": "Vom Feuer VF5",
+     "item": "WEAPONSPEC_SMG_COMPACT_DEFAULT",
+     "hash": "9B877501",
+     "source_spec": "WEAPONSPEC_SMG_COMPACT_DEFAULT",
+     "source_hash": "9B877501",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2609345793
+      }
+     ]
+    },
+    {
+     "name": "Vom Feuer VF5C",
+     "item": "WEAPONSPEC_SMG_COMPACT_SHORT",
+     "hash": "EDDA1BF8",
+     "source_spec": "WEAPONSPEC_SMG_COMPACT_SHORT",
+     "source_hash": "EDDA1BF8",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3990494200
+      }
+     ]
+    },
+    {
+     "name": "Wortham W-10",
+     "item": "WEAPONSPEC_SMG_MICRO_DEFAULT",
+     "hash": "241C85A2",
+     "source_spec": "WEAPONSPEC_SMG_MICRO_DEFAULT",
+     "source_hash": "241C85A2",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 605848994
+      }
+     ]
+    },
+    {
+     "name": "Zhang Wu Type 9",
+     "item": "WEAPONSPEC_SMG_MACHINE_DEFAULT",
+     "hash": "817F229B",
+     "source_spec": "WEAPONSPEC_SMG_MACHINE_DEFAULT",
+     "source_hash": "817F229B",
+     "grant_id_kind": "reference_candidate",
+     "group": "SMGs",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2172592795
+      }
+     ]
+    },
+    {
+     "name": "Fortune & Son Gorse 425",
+     "item": "WEAPONSPEC_SHOTGUN_PUMPACTION_SHORT",
+     "hash": "73C0E6BD",
+     "source_spec": "WEAPONSPEC_SHOTGUN_PUMPACTION_SHORT",
+     "source_hash": "73C0E6BD",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1942021821
+      }
+     ]
+    },
+    {
+     "name": "Fortune & Son Moreland 850",
+     "item": "weapon_shotgun_pumpaction",
+     "hash": "24690BAA",
+     "source_spec": "WEAPONSPEC_SHOTGUN_PUMPACTION_DEFAULT",
+     "source_hash": "F238661C",
+     "grant_id_kind": "inventory_alias",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4063782428
+      }
+     ]
+    },
+    {
+     "name": "Girardi AZ1200",
+     "item": "weapon_shotgun_semiauto",
+     "hash": "6D9BB970",
+     "source_spec": "WEAPONSPEC_SHOTGUN_SEMIAUTO_DEFAULT",
+     "source_hash": "2E40179C",
+     "grant_id_kind": "inventory_alias",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 775952284
+      }
+     ]
+    },
+    {
+     "name": "Girardi Super400",
+     "item": "WEAPONSPEC_SHOTGUN_COMBAT_DEFAULT",
+     "hash": "A4C51AAE",
+     "source_spec": "WEAPONSPEC_SHOTGUN_COMBAT_DEFAULT",
+     "source_hash": "A4C51AAE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2764380846
+      }
+     ]
+    },
+    {
+     "name": "Girardi Verro",
+     "item": "WEAPONSPEC_SHOTGUN_SEMIAUTO_SHORT",
+     "hash": "218CBD7D",
+     "source_spec": "WEAPONSPEC_SHOTGUN_SEMIAUTO_SHORT",
+     "source_hash": "218CBD7D",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 562871677
+      }
+     ]
+    },
+    {
+     "name": "Goodwin Comshot 12",
+     "item": "WEAPONSPEC_SHOTGUN_ASSAULT_DEFAULT",
+     "hash": "8A47693C",
+     "source_spec": "WEAPONSPEC_SHOTGUN_ASSAULT_DEFAULT",
+     "source_hash": "8A47693C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2319935804
+      }
+     ]
+    },
+    {
+     "name": "Kozlov KVGA-12",
+     "item": "WEAPONSPEC_SHOTGUN_AUTO_DEFAULT",
+     "hash": "62315124",
+     "source_spec": "WEAPONSPEC_SHOTGUN_AUTO_DEFAULT",
+     "source_hash": "62315124",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1647399204
+      }
+     ]
+    },
+    {
+     "name": "Mason & Keen Longshot",
+     "item": "weapon_shotgun_double",
+     "hash": "77710C3E",
+     "source_spec": "WEAPONSPEC_SHOTGUN_DOUBLE_DEFAULT",
+     "source_hash": "6EE185AC",
+     "grant_id_kind": "inventory_alias",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1860273580
+      }
+     ]
+    },
+    {
+     "name": "Mason & Keen Shortstraw",
+     "item": "WEAPONSPEC_SHOTGUN_DOUBLE_SHORT",
+     "hash": "DD26FA33",
+     "source_spec": "WEAPONSPEC_SHOTGUN_DOUBLE_SHORT",
+     "source_hash": "DD26FA33",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3710319155
+      }
+     ]
+    },
+    {
+     "name": "Shotgun",
+     "item": "WEAPONSPEC_SHOTGUN_ASSAULT_ARCADE_TOPDOWN",
+     "hash": "E33BF980",
+     "source_spec": "WEAPONSPEC_SHOTGUN_ASSAULT_ARCADE_TOPDOWN",
+     "source_hash": "E33BF980",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3812358528
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury Drifter",
+     "item": "weapon_shotgun_sbs",
+     "hash": "3D2B5E55",
+     "source_spec": "WEAPONSPEC_SHOTGUN_SBS_DEFAULT",
+     "source_hash": "3A7F4DE1",
+     "grant_id_kind": "inventory_alias",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 981421537
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury Hobo",
+     "item": "WEAPONSPEC_SHOTGUN_SBS_SHORT",
+     "hash": "F6A49C8C",
+     "source_spec": "WEAPONSPEC_SHOTGUN_SBS_SHORT",
+     "source_hash": "F6A49C8C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4137983116
+      }
+     ]
+    },
+    {
+     "name": "Fairview FF-50",
+     "item": "WEAPONSPEC_SNIPER_HEAVY_DEFAULT",
+     "hash": "F6F083A9",
+     "source_spec": "WEAPONSPEC_SNIPER_HEAVY_DEFAULT",
+     "source_hash": "F6F083A9",
+     "grant_id_kind": "reference_candidate",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4142957481
+      }
+     ]
+    },
+    {
+     "name": "Fairview FF-SR",
+     "item": "weapon_sniper_service",
+     "hash": "681AF4EE",
+     "source_spec": "WEAPONSPEC_SNIPER_SERVICE_DEFAULT",
+     "source_hash": "2F824957",
+     "grant_id_kind": "inventory_alias",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 797067607
+      }
+     ]
+    },
+    {
+     "name": "Fortune & Son Laird 350",
+     "item": "weapon_sniper_country",
+     "hash": "785B75A9",
+     "source_spec": "WEAPONSPEC_SNIPER_COUNTRY_DEFAULT",
+     "source_hash": "13A8DC79",
+     "grant_id_kind": "inventory_alias",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 329833593
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury SM-69",
+     "item": "weapon_sniper_hunter",
+     "hash": "FE6C6C73",
+     "source_spec": "WEAPONSPEC_SNIPER_HUNTER_DEFAULT",
+     "source_hash": "3DB03763",
+     "grant_id_kind": "inventory_alias",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1034958691
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury SMS-01",
+     "item": "WEAPONSPEC_SNIPER_HUNTER_ADV",
+     "hash": "C4E9D4ED",
+     "source_spec": "WEAPONSPEC_SNIPER_HUNTER_ADV",
+     "source_hash": "C4E9D4ED",
+     "grant_id_kind": "reference_candidate",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3303658733
+      }
+     ]
+    },
+    {
+     "name": "Coil Shocker",
+     "item": "WEAPONSPEC_SPECIAL_STUNGUN_DEFAULT",
+     "hash": "F591E1D5",
+     "source_spec": "WEAPONSPEC_SPECIAL_STUNGUN_DEFAULT",
+     "source_hash": "F591E1D5",
+     "grant_id_kind": "reference_candidate",
+     "group": "Special",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4119978453
+      }
+     ]
+    },
+    {
+     "name": "Golf Club",
+     "item": "weapon_melee_golfclub",
+     "hash": "389A13C6",
+     "source_spec": "WEAPONSPEC_SPORTS_GOLF_PUTTER_DEFAULT",
+     "source_hash": "1D1EABBB",
+     "grant_id_kind": "inventory_alias",
+     "group": "Sports",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 488549307
+      }
+     ]
+    },
+    {
+     "name": "Flash Grenade",
+     "item": "WEAPONSPEC_THROWN_FLASHBANG_DEFAULT",
+     "hash": "82ACE2D4",
+     "source_spec": "WEAPONSPEC_THROWN_FLASHBANG_DEFAULT",
+     "source_hash": "82ACE2D4",
+     "grant_id_kind": "reference_candidate",
+     "group": "Throwables",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2192368340
+      }
+     ]
+    },
+    {
+     "name": "Frag Grenade",
+     "item": "WEAPONSPEC_THROWN_GRENADE_DEFAULT",
+     "hash": "C24E18BF",
+     "source_spec": "WEAPONSPEC_THROWN_GRENADE_DEFAULT",
+     "source_hash": "C24E18BF",
+     "grant_id_kind": "reference_candidate",
+     "group": "Throwables",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3259898047
+      }
+     ]
+    },
+    {
+     "name": "Molotov",
+     "item": "WEAPONSPEC_THROWN_MOLOTOV_DEFAULT",
+     "hash": "517AB3F0",
+     "source_spec": "WEAPONSPEC_THROWN_MOLOTOV_DEFAULT",
+     "source_hash": "517AB3F0",
+     "grant_id_kind": "reference_candidate",
+     "group": "Throwables",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1366995952
+      }
+     ]
+    },
+    {
+     "name": "Sticky Bomb",
+     "item": "WEAPONSPEC_THROWN_BOMB_DEFAULT",
+     "hash": "25EAE03C",
+     "source_spec": "WEAPONSPEC_THROWN_BOMB_DEFAULT",
+     "source_hash": "25EAE03C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Throwables",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 636149820
+      }
+     ]
+    },
+    {
+     "name": "Binoculars",
+     "item": "WEAPONSPEC_TOOL_BINOCULARS_DEFAULT",
+     "hash": "9B1C613C",
+     "source_spec": "WEAPONSPEC_TOOL_BINOCULARS_DEFAULT",
+     "source_hash": "9B1C613C",
+     "grant_id_kind": "reference_candidate",
+     "group": "Tools",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2602328380
+      }
+     ]
+    },
+    {
+     "name": "Flashlight",
+     "item": "WEAPONSPEC_TOOL_FLASHLIGHT_DEFAULT",
+     "hash": "EBA4BBDE",
+     "source_spec": "WEAPONSPEC_TOOL_FLASHLIGHT_DEFAULT",
+     "source_hash": "EBA4BBDE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Tools",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3953441758
+      }
+     ]
+    },
+    {
+     "name": "Gas Can",
+     "item": "WEAPONSPEC_TOOL_FUELCAN_DEFAULT",
+     "hash": "A2FB1CAE",
+     "source_spec": "WEAPONSPEC_TOOL_FUELCAN_DEFAULT",
+     "source_hash": "A2FB1CAE",
+     "grant_id_kind": "reference_candidate",
+     "group": "Tools",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2734365870
+      }
+     ]
+    },
+    {
+     "name": "Metal Detector",
+     "item": "WEAPONSPEC_TOOL_DETECTOR_DEFAULT",
+     "hash": "D17E2826",
+     "source_spec": "WEAPONSPEC_TOOL_DETECTOR_DEFAULT",
+     "source_hash": "D17E2826",
+     "grant_id_kind": "reference_candidate",
+     "group": "Tools",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3514705958
+      }
+     ]
+    }
+   ],
+   "onionhen": false
+  }
+ ],
+ "catalog_source": {
+  "url": "https://github.com/OnlyMoisties/gta6-native-db/blob/82a6c32c5fa9bb39e67dfa47c2b1237f1292a91b/names/weapons.tsv",
+  "sha256": "7c16bd924f4db24e6002855572ac54a9c1e88f75e58749948eee5cb84ce5e23b",
+  "named_spec_count": 99,
+  "inventory_alias_count": 26
+ }
+}

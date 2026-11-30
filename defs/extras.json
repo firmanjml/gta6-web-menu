@@ -9,38 +9,14 @@
    "type": "ncall",
    "options": [
     {
-     "name": "None (Basic Menu SetPlayerWanted)",
+     "name": "None (clear wanted and search records)",
      "replaces": "0",
-     "_why": "SET_PLAYER_WANTED_LEVEL(ped, 0) left red stars on a console (reported 2026-11-29). Basic Menu clears with the internal SetPlayerWanted(ped*, level, 1, 1, 1) at 0x57ACD60.",
-     "steps": [
-      {
-       "cfunc": "53ACD60",
-       "args": [
-        "*u64:DCDBCB0",
-        "0",
-        "1",
-        "1",
-        "1"
-       ]
-      }
-     ]
+     "_why": "Both reset branches clear local appearance snapshots; the extra observer helper also removes tracked recognition associations. Run the reset on the script thread and verify state. See docs/wanted-clear-analysis.md.",
+     "steps": [{"special": "wanted_clear"}]
     },
     {
      "name": "★★★★★★",
-     "steps": [
-      {
-       "native": "6C7C1D0",
-       "nret": 2,
-       "save": "ped"
-      },
-      {
-       "native": "6BB9F60",
-       "args": [
-        "$ped",
-        "6"
-       ]
-      }
-     ]
+     "steps": [{"special": "wanted_six"}]
     }
    ]
   }
