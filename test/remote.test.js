@@ -51,11 +51,11 @@ async function rig(opts = {}, existingMock = null) {
 }
 const names = (mock) => mock.calls.map((c) => c.fn);
 
-test('weapon menu: 26 searchable choices; one selected item request runs on script thread and preserves scratch', async () => {
+test('weapon menu: 99 searchable choices; one selected item request runs on script thread and preserves scratch', async () => {
   const r = await rig(); const initial = await r.connect();
   const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
   assert.equal(card.cat, 'Weapons'); assert.equal(card.name, 'Give weapon'); assert.equal(card.searchable, 1);
-  assert.equal(card.opts.length, 26); assert.ok(card.opts.every((o) => o.item.startsWith('weapon_') && o.group));
+  assert.equal(card.opts.length, 99); assert.ok(card.opts.every((o) => /^(weapon_|WEAPONSPEC_)/.test(o.item) && o.group));
   const option = card.opts.find((o) => o.item === 'weapon_pistol_military');
   const pad = r.mock.u64(A.got), scratch = Buffer.from('ab'.repeat(48), 'hex');
   r.mock.write(A.mailbox + 0x90n, scratch);
@@ -66,6 +66,27 @@ test('weapon menu: 26 searchable choices; one selected item request runs on scri
   assert.ok(r.mock.read(A.mailbox + 0x90n, 48).equals(scratch)); assert.equal(r.mock.u64(A.got), pad);
   assert.equal((await r.post('/api/apply?id=gta6_give_weapon&opt=999')).status, 400);
   assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('weapon menu: full catalog submits Sticky Bomb, launcher and SMG exact reference IDs only after table match', async () => {
+  const r = await rig(); const initial = await r.connect();
+  const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
+  for (const [name, hash] of [['Sticky Bomb', 0x25eae03c], ['Hauners H-AT', 0x1fef3cbd], ['Vom Feuer VF5', 0x9b877501]]) {
+    const option = card.opts.find((o) => o.name === name); assert.ok(option, name);
+    await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}`); const done = await r.idle();
+    assert.equal(r.mock.calls.at(-1).item, hash);
+    assert.equal(done.cards.find((c) => c.id === card.id).text, 'Request accepted');
+  }
+  assert.equal(r.mock.calls.length, 3); assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('weapon menu: a listed Sticky Bomb without a live grant-table entry makes no writes or game calls', async () => {
+  const r = await rig({ weaponMissingItemHash: 0x25eae03c }); const initial = await r.connect();
+  const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
+  const option = card.opts.find((o) => o.name === 'Sticky Bomb');
+  await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}`); const done = await r.idle();
+  assert.equal(done.cards.find((c) => c.id === card.id).text, 'Weapon not in give table');
+  assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
 });
 
 test('weapon menu: wrong helper, occupied code, missing table or player refuse before writes', async () => {
@@ -212,8 +233,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-weapons1');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-weapons1.')));
+  assert.equal(s.app.version, '0.3.0-weapons2');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-weapons2.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');

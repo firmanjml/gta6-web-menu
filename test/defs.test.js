@@ -92,16 +92,25 @@ test('spawner offsets match Basic Menu Offsets.h', () => {
 });
 
 // These grants use 32-bit inventory hashes, not the spawner's 64-bit model hash.
-test('weapon catalog uses distinct inventory item hashes and a non-overlapping source slot', () => {
+test('weapon catalog covers all 99 named specs with 26 inventory aliases and guarded exact reference IDs', () => {
   const card = load('weapons.json').mods[0];
   const hash = (name) => { let h = 0; for (const c of name.toLowerCase()) { h = (h + c.charCodeAt(0)) >>> 0; h = (h + (h << 10)) >>> 0; h ^= h >>> 6; } h = (h + (h << 3)) >>> 0; h ^= h >>> 11; return (h + (h << 15)) >>> 0; };
   const seen = new Set();
   for (const o of card.options) {
-    assert.match(o.item, /^weapon_/); assert.equal(hash(o.item), Number(hex(o.hash)));
+    assert.match(o.item, /^(weapon_|WEAPONSPEC_)/); assert.equal(hash(o.item), Number(hex(o.hash)));
     assert.equal(o.steps[0].special, 'weapon_give'); assert.equal(o.steps[0].value, hash(o.item));
     assert.ok(!seen.has(o.hash)); seen.add(o.hash);
   }
-  assert.equal(card.options.length, 26);
+  assert.equal(card.options.length, 99);
+  assert.equal(new Set(card.options.map((o) => o.source_spec)).size, 99);
+  assert.equal(card.options.filter((o) => o.grant_id_kind === 'inventory_alias').length, 26);
+  for (const o of card.options) {
+    assert.equal(hash(o.source_spec), Number(hex(o.source_hash)));
+    if (o.grant_id_kind === 'reference_candidate') {
+      assert.equal(o.item, o.source_spec); assert.equal(o.hash, o.source_hash);
+    }
+  }
+  for (const name of ['Sticky Bomb', 'Flash Grenade', 'Frag Grenade', 'Molotov', 'Hauners H-AT', 'AdB M350', 'Vom Feuer VF5']) assert.ok(card.options.some((o) => o.name === name), name);
   const bytes = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', name), 'utf8').match(/0x[0-9a-f]{2}/g).length;
   assert.ok(0x8f69f60 + bytes('stub_wanted_clear.h') <= 0x8f6a180);
   assert.ok(0x8f6a180 + bytes('stub_weapon_give.h') <= 0x8f6a600);

@@ -151,7 +151,7 @@ class MockPs5 {
     for (const [addr, bytes] of WG_SIGS) this.write(addr, bytes);
     if (o.weaponWrongSignature) this.write(WG_SIGS[0][0], Buffer.from([0xcc]));
     if (o.weaponCaveUsed) this.write(A.weaponStub, Buffer.from([0xcc]));
-    const weaponRows = WEAPONS.map((o) => parseInt(o.hash, 16)).sort((a, b) => a - b);
+    const weaponRows = WEAPONS.map((o) => parseInt(o.hash, 16)).filter((h) => h !== o.weaponMissingItemHash).sort((a, b) => a - b);
     this.w64(A.weaponTable, HEAP + 0xa0000n); this.w32(A.weaponCount, weaponRows.length);
     weaponRows.forEach((h, i) => { const r = HEAP + 0xa0000n + BigInt(i * 24); this.w32(r, h); this.w64(r + 8n, HEAP + 0xa1000n); this.w16(r + 16n, 1); });
     if (o.weaponMissingTable) this.w64(A.weaponTable, 0n);

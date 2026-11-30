@@ -97,7 +97,7 @@ The user has confirmed selected-model spawning works on their console. Some mode
 
 ## Weapons
 
-Open **Weapons → Give weapon**, search by name, inventory item name or group, and tap a weapon to submit one grant request. The 26 choices cover pistols, rifles, shotguns, sniper rifles and melee weapons. The menu reports **Request accepted**, **Inventory not ready**, or the rejection reason. An accepted transaction does not confirm possession or equipping; check the weapon wheel. This inventory path may refuse offline grants. See [weapon interfaces and testing limits](docs/weapon-menu.md).
+Open **Weapons → Give weapon**, search by name, item identifier or group, and tap a weapon to submit one grant request. The 99 named reference specs include Sticky Bomb, other throwables, launchers, heavy weapons, SMGs, pistols, revolvers, rifles, shotguns, melee weapons and tools. The 26 existing inventory aliases are preserved; the other 73 choices use exact reference spec IDs whose grantability is unconfirmed. Every choice requires a matching nonempty live give-table entry. The menu reports **Request accepted**, **Inventory not ready**, or the rejection reason. An accepted transaction does not confirm possession or equipping; check the weapon wheel. This inventory path may refuse offline grants. See [weapon interfaces and testing limits](docs/weapon-menu.md).
 
 [Weapon menu phone preview — simulated console](docs/menu-weapons.png).
 
@@ -159,7 +159,7 @@ make test                                            # needs Node.js 20+
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
 | `defs/ped_spawner.json` | Selected-model creation card: 610 model names from the native DB |
 | `defs/player_actions.json` | Nearby-ped switch and return to original character |
-| `defs/weapons.json` | Weapon inventory grant requests and 26 choices |
+| `defs/weapons.json` | 99 named weapon choices, with source IDs and guarded grant requests |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
