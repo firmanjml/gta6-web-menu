@@ -79,7 +79,7 @@ Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it tak
 
 ## Experimental menu
 
-The index page's **Experimental** submenu contains **Cash redraw**, **Become a nearby ped**, and **Return to original character**. Save before testing; neither the HUD redraw nor the new character-switch path has been confirmed on a console.
+The index page's **Experimental** submenu contains **Cash redraw**, **Become a nearby ped**, and **Return to original character**. The user has confirmed nearby-ped switching works on their console. Cash HUD refresh and selected-model creation still need console validation.
 
 Set wallet cash under **Money**, then choose **Experimental → Cash redraw** separately. Setting cash never triggers redraw automatically.
 
@@ -87,13 +87,13 @@ For the ped experiment, unpause, leave vehicles and stand near a person. **Becom
 
 **Return to original character** uses the original pointer and pool handle remembered before the first attempted switch in this payload session. The original must still exist, and both characters must be on foot. This is a best-effort character switch, not save-game or crash recovery. Read the action's result and **Log** after each test. See [implementation and test details](docs/experimental-peds.md).
 
-### Model creation remains disabled
+### Ped Models: spawn and become (experimental)
 
-v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
+The separate **Ped Models** entry on the main menu restores the old 610-model catalog. Search by display name, model name or group, select an entry, then press **Spawn & become**. **Return to original character** is available inside this picker and under Experimental. The nearby-ped action remains available separately.
 
-What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. Analysis of the supplied eboot now confirms that the create wrapper reads arguments through slot 12, overlapping the menu's live streaming scratch, and returns a script value object rather than the two-slot entity reference the menu assumes. Its output also requires a valid script VM destination. The change-ped wrapper's six-slot layout matches, but the incoming create result is wrong and arbitrary ped models may lack components required by the internal switch. See [the evidence and remaining unknowns](docs/ped-crash-analysis.md). No console fix has been validated.
+The old five-slot `CREATE_PED` wrapper call is still removed. This experiment uses the internal asynchronous creation queue recovered from the supplied eboot, captures the created entity through an engine callback and passes that exact entity to the guarded switch already used by the working nearby action. It does not substitute another nearby ped. Model loading has a 6 s limit; creation callbacks have a separate 10 s limit. Only an observed player-pointer change reports success.
 
-The historical definitions remain in `defs/ped_spawner.json` for analysis. The model-creation card is not loaded on either platform, including with `GTA6_EXPERIMENTAL=1`, and its old dispatch path refuses to run. The new experiment uses an existing nearby ped, separating the switch from the unresolved creation interface.
+Selected-model creation has not been tested on the console. Some models may create successfully but lack the components needed to become the player. A timed-out job can still create a ped later, and a created ped is not deleted if switching is refused. Read the log before retrying. See [the recovered interface, lifetime handling and test coverage](docs/ped-model-creation.md). The earlier crash investigation is preserved in [ped-crash-analysis.md](docs/ped-crash-analysis.md).
 
 ## Known issues
 
@@ -151,7 +151,7 @@ make test                                            # needs Node.js 20+
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
 | `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
-| `defs/ped_spawner.json` | Ped model card (switched off: crashes the game): natives and 610 model names from the native DB |
+| `defs/ped_spawner.json` | Experimental selected-model creation card: 610 model names from the native DB |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
@@ -168,7 +168,7 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Experimental existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. The old model-creation endpoint remains absent.
+- Experimental existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. Selected-model creation has separate native ABI/lifetime tests and HTTP tests for exact callback-target switching, allocation/queue failures and timeouts.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
 Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.

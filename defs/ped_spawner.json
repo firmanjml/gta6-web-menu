@@ -1,5 +1,5 @@
 {
- "_about": "Experimental ped model card for GTA VI PS5 PPSA38500 01.002.001 (extends the Live Mods v1.1 definitions). Model names and hashes: XeMo's GTA VI native DB (names/ped_models.tsv). Natives: the same DB (CREATE_PED is marked likely, CHANGE_PLAYER_PED and GET_ENTITY_COORDS confirmed). The model is loaded with the vehicle spawner's Basic Menu sequence (request, ready checks, release). CREATE_PED and CHANGE_PLAYER_PED run on the script thread (Live Mods: CREATE_PED crashed the game from the pad-read thread). The last argument of CREATE_PED and the three flags of CHANGE_PLAYER_PED are not known; the page lets the user choose them.",
+ "_about": "Experimental raw creation queue recovered from this eboot. The script VM CREATE_PED wrapper is not called. Model names and hashes: XeMo (gta6-native-db). The returned entity is validated and passed to the existing guarded swap.",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "credits": [
@@ -12,12 +12,8 @@
    "name": "Ped models",
    "type": "pspawn",
    "category": "Experimental",
-   "description": "vspawn model load, then PLAYER_PED_ID 0x707C1D0 -> GET_ENTITY_COORDS 0x6F5D2E0 (pad thread) -> CREATE_PED 0x703A540 (model hash, position +1.5 m on x, heading 0, p3) on the script thread -> optionally CHANGE_PLAYER_PED 0x707C7A0 (0, ped, flags) -> StreamRelease.",
-   "hint_en": "Experimental. Creates a ped or animal next to you, or switches you to that model. Untested calls: the game may crash. Save first.",
-   "native_player_ped_id": "6C7C1D0",
-   "native_get_entity_coords": "6B5D2E0",
-   "native_create_ped": "6C3A540",
-   "native_change_player_ped": "6C7C7A0",
+   "description": "Load a selected model, queue a new ped using the recovered creation descriptor, wait for its entity callback, then validate and switch the current player.",
+   "hint_en": "Pick a person or animal, then Spawn & become. Use on foot. This creation path is experimental; some models cannot support the player swap.",
    "timeout_ms": 6000,
    "onionhen": [],
    "peds": [

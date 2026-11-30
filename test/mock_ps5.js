@@ -29,6 +29,7 @@ const A = {
   cashBindingsStub: BASE + 0x8F69400n,
   cashGate: BASE + 0xC354F30n, cashManager: BASE + 0xDCECD10n, cashEventPool: BASE + 0xC3551F8n,
   pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
+  pedCreateStub: BASE + 0x8F698C0n, pedAlloc: BASE + 0x5D0100n, pedFree: BASE + 0x3A4CA0n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
@@ -41,6 +42,10 @@ const BATCH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stu
 const CASH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const CASH_BINDINGS = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash_bindings.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const PED_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_ped.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const PC_HEADER = fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_ped_create.h'), 'utf8');
+const PC_STUB = Buffer.from(PC_HEADER.split('ped_create_code[] = {')[1].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const PC_OFF = Object.fromEntries([...PC_HEADER.matchAll(/#define PC_(\w+) (0x[0-9a-f]+)/g)].map((m) => [m[1], BigInt(m[2])]));
+const PC_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_create_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const PED_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
@@ -79,6 +84,8 @@ class MockPs5 {
     this.synced = [];           // VehPhysicsSync calls
     this.locked = false;        // the script lock
     this.peds = [];             // peds created: {hash, pos, p3}
+    this.pedBlocks = new Set(); // host references to callback storage
+    this.nextPedBlock = HEAP + 0x88000n;
     this.switched = [];         // CHANGE_PLAYER_PED calls: {ent, flags}
     this.coordsFormat = 'packed'; // 'packed' = 4 floats in 16 bytes; 'slots' = one float per 8-byte slot
     this.scriptsRunning = true; // some script calls PLAYER_PED_ID every frame
@@ -130,6 +137,8 @@ class MockPs5 {
     this.w64(A.cashManager, HEAP + 0x80000n); this.w32(HEAP + 0x80E94n, 3);
     this.w64(A.cashEventPool, HEAP + 0x85000n); this.w32(HEAP + 0x8500Cn, 256); this.w32(HEAP + 0x85010n, 2);
     for (const [addr, bytes] of PED_SIGS) this.write(addr, bytes);
+    for (const [addr, bytes] of PC_SIGS) this.write(addr, bytes);
+    if (o.pedCreateWrongSignature) this.write(PC_SIGS[0][0], Buffer.from([0xcc]));
     if (o.pedWrongSignature) this.write(PED_SIGS[0][0], Buffer.from([0xcc]));
     this.write(A.nPlayerPedId, SC_ORIG);
     const cheats = [0, 0, 0x53775C0n, 0x5377AC0n, 0x5377D50n, 0, 0x53780C0n];
@@ -229,6 +238,39 @@ class MockPs5 {
   }
 
   native(fn, args) {
+    if (fn === A.pedCreateStub) {
+      if (!this.read(fn, PC_STUB.length).equals(PC_STUB)) this.errors.push('ped creation stub bytes differ');
+      if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('ped creation outside script thread');
+      const block = args[2];
+      if (!this.pedBlocks.has(block)) this.errors.push('ped creation uses unallocated callback storage');
+      if (args[1] === 1n) {
+        this.pedBlocks.delete(block); this.calls.push({ fn: 'PedHostRelease', block }); return [1n];
+      }
+      const d = block + 0x40n, cb = block + 0x1b0n;
+      const check = (ok, what) => { if (!ok) this.errors.push('ped descriptor: ' + what); };
+      check(this.u64(block) === BASE && this.u64(block + 32n) === block && this.u32(block + 20n) === 1, 'persistent state');
+      check(this.u16(d) === 1 && this.u32(d + 4n) === 7 && this.read(d + 8n, 1)[0] === 6, 'type');
+      const model = this.u32(d + 12n), hash = [...this.models].find(([, v]) => v === model)?.[0];
+      check(!!hash && this.requests.size === 1, 'model request must be live');
+      check(this.u32(A.mailbox + 0x98n) === model, 'streaming scratch preserved');
+      check(this.read(d + 0x10n, 48).equals(this.read(this.u64(A.playerPed) + 0x40n, 48)), 'orientation');
+      const pos = [0, 4, 8].map((i) => this.read(d + 0x40n + BigInt(i), 4).readFloatLE(0));
+      check(pos.every((v, i) => Math.abs(v - (PLAYER_POS[i] + [0, 1.5, 0.15][i])) < 0.001), 'absolute position');
+      check(this.u64(d + 0x78n) === 0xdffffffffn && this.u64(d + 0xa4n) === 0x10n && this.u32(d + 0x10cn) === 0x1ffff && this.u64(d + 0x128n) === 0xffffffff0001ffffn, 'sentinels');
+      check(this.read(d + 0x15cn, 16).toString('hex') === 'ffff010000000000ffff0100ffffffff', 'tail');
+      const expected = [block + 32n, fn + PC_OFF.CREATED, fn + PC_OFF.COPY, fn + PC_OFF.DROP, 0n, 0n, 0n, 0n, 0n, fn + PC_OFF.READY, 0n, 0n, 0n, 0n, 0n, 0n];
+      check(expected.every((v, i) => v === this.u64(cb + BigInt(i * 8))), 'callbacks');
+      this.calls.push({ fn: 'PedCreateQueue', block, model, hash, pos });
+      if (this.opts.pedQueueRejected) return [0xffffffffn];
+      if (!this.opts.pedNeverCreated) {
+        const ent = PED_OBJECTS + 7n * 0x400n;
+        this.w32(PED_CONTROLS + 7n * 4n, 0x800a0000); this.w32(ent + 0x9cn, 0x60007);
+        this.write(ent + 0x30n, Buffer.from([3])); this.setEntityPos(ent, pos);
+        this.peds.push({ hash, ent, pos });
+        this.w64(block + 8n, ent); this.w32(block + 16n, 1); this.w64(block + 24n, 0x321n);
+      }
+      return [0x321n];
+    }
     if (fn === A.pedStub) {
       if (!this.read(fn, PED_STUB.length).equals(PED_STUB)) this.errors.push('ped stub bytes differ');
       if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('ped switch dispatch differs');
@@ -301,6 +343,16 @@ class MockPs5 {
   // the Basic Menu functions, called with real SysV arguments by the stub
   cfunc(target, a) {
     const hex = (v) => '0x' + v.toString(16);
+    if (target === A.pedAlloc) {
+      if (this.thread !== 'script' || a[0] !== 0x240n || a[1] !== 16n) this.errors.push('ped allocation arguments/thread differ');
+      this.calls.push({ fn: 'PedAlloc' });
+      if (this.opts.pedAllocFail) return 0n;
+      const block = this.nextPedBlock; this.nextPedBlock += 0x240n; this.pedBlocks.add(block); return block;
+    }
+    if (target === A.pedFree) {
+      if (!this.pedBlocks.delete(a[0])) this.errors.push('ped callback storage double free');
+      this.calls.push({ fn: 'PedFree', block: a[0] }); return 0n;
+    }
     if (target === A.request) {
       const [req, model, ctx, a4, a5, a6, a7, aux] = a;
       this.calls.push({ fn: 'StreamRequest', req, model: this.u32(model) });

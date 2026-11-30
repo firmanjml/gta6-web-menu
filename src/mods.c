@@ -36,6 +36,7 @@ void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static int cash_redraw(Mod *m, uint32_t pid, int bindings);
 static int ped_switch(Mod *m, uint32_t pid, int restore);
+static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected);
 const unsigned char *mods_vs_batch(int *len);
 static int ps_parse(Pack *p, Mod *m, JNode *j);
 static Mod *find_mod(Pack *p, const char *id);
@@ -652,7 +653,7 @@ static int vs_parse(Pack *p, Mod *m, JNode *j) {
 }
 
 static void vs_phase(Mod *m, int phase) { m->vs_phase = phase; mods_progress(m); }
-static int vs_fail(Mod *m, int result) { m->vs_result = result; return -1; }
+static int vs_fail(Mod *m, int result) { m->vs_result = result; mods_progress(m); return -1; }
 
 static int vs_ensure_thunk(Mod *m, uint32_t pid) {
     unsigned char cur[VS_THUNK_LEN];
@@ -849,6 +850,10 @@ static int ped_result(Mod *m, const char *text, int ok) {
 /* Selection is read-only RPC; generation/identity and component checks are repeated
  * inside the locked script-thread stub before the real reference is constructed. */
 static int ped_switch(Mod *m, uint32_t pid, int restore) {
+    return ped_switch_target(m, pid, restore, 0);
+}
+
+static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected) {
     Pack *p = m->pack;
     if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
         return ped_result(m, "Build not verified", 0);
@@ -883,6 +888,14 @@ static int ped_switch(Mod *m, uint32_t pid, int restore) {
         if (player == p->ped_original && ph == p->ped_original_handle)
             return ped_result(m, "Already original character", 1);
         pick[0].ptr = p->ped_original; pick[0].handle = p->ped_original_handle; pick[0].distance = 0; npick = 1;
+    } else if (selected) {
+        if (selected < objects || (selected - objects) % h[0] || (selected - objects) / h[0] >= h[1])
+            return ped_result(m, "Created ped not in pool", 0);
+        uint32_t slot = (uint32_t)((selected - objects) / h[0]), state = 0;
+        if (rpc_read(pid, controls + slot * 4, &state, 4) || (~state & mask))
+            return ped_result(m, "Created ped inactive", 0);
+        pick[0].ptr = selected; pick[0].handle = (state & 0x7fe0000) | slot;
+        pick[0].distance = 0; npick = 1;
     } else {
         float px, py, pz; pl_pos(P, &px, &py, &pz);
         if (!pl_ok(px) || !pl_ok(py) || !pl_ok(pz)) return ped_result(m, "Player position invalid", 0);
@@ -1101,26 +1114,9 @@ static int vs_run(Mod *m, uint32_t pid, int idx) {
     return rc;
 }
 
-/* ---------- pspawn: ped models (EXPERIMENTAL) ----------
- * Creates a ped (person or animal) next to the player, and optionally makes it the player.
- * The model is loaded exactly like a vehicle model (vs_load above; that sequence is known to work on a console).
- * Then, with natives from XeMo's GTA VI native DB:
- *   PLAYER_PED_ID, GET_ENTITY_COORDS(ped, 1)                      pad thread, both marked confirmed
- *   CREATE_PED(model hash, Vector3 pos, float heading, p3)        script thread, marked likely; p3 unknown
- *   CHANGE_PLAYER_PED(0, new ped, p2, p3, p4)                     script thread, marked confirmed; flags unknown
- * and the model request is released. A Vector3 is 16 bytes in two slots. The position is the player's, moved
- * 1.5 m along x, but only if the two slots GET_ENTITY_COORDS returned decode as four packed floats that look
- * like a map position. Otherwise nothing is created: an unknown layout must not be passed on as a position.
- * opts: bit 0 = become this ped, bit 1 = CREATE_PED p3, bits 2..4 = CHANGE_PLAYER_PED p2, p3, p4. */
+/* ---------- pspawn: model picker and raw creation queue (experimental) ---------- */
 static int ps_parse(Pack *p, Mod *m, JNode *j) {
     if (!p->has_nh || !p->nh_shook || !p->nh_scave) { mods_log("! %s: pspawn needs nativehook with script_hook/script_cave", m->name); return 1; }
-    static const char *keys[] = { "native_player_ped_id", "native_get_entity_coords", "native_create_ped", "native_change_player_ped" };
-    uint64_t *dst[] = { &m->vs_n_ped_id, &m->vs_n_coords, &m->ps_n_create, &m->ps_n_change };
-    for (int i = 0; i < 4; i++) {
-        uint64_t v = parse_hex_u64(json_str(j, keys[i], "0"));
-        if (!v) { mods_log("! %s: pspawn needs \"%s\"", m->name, keys[i]); return 1; }
-        *dst[i] = p->base + v;
-    }
     m->vs_timeout = (int)json_num(j, "timeout_ms", 6000);
     if (m->vs_timeout < 500 || m->vs_timeout > 60000) return 1;
     JNode *vl = json_get(j, "peds");
@@ -1139,71 +1135,118 @@ static int ps_parse(Pack *p, Mod *m, JNode *j) {
     return 0;
 }
 
-static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
-    /* The old CREATE_PED interface consumes streaming scratch as arguments and
-     * returns a VM value object, not an entity reference. Never dispatch it. */
-    mods_log("  x model creation disabled: eboot VM creation interface is unresolved");
-    return vs_fail(m, VS_ERROR);
-#if 0 /* Historical implementation retained for comparison with the analysis. */
-    Pack *p = m->pack; Mod *sm = NULL;
-    int become = opts & 1, p3 = (opts >> 1) & 1, f2 = (opts >> 2) & 1, f3 = (opts >> 3) & 1, f4 = (opts >> 4) & 1;
-    if (idx < 0 || idx >= m->nveh) return -1;
-    for (int q = 0; q < g_nmods; q++) if (g_mods[q].pack == p && g_mods[q].type == MT_VSPAWN) sm = &g_mods[q];
-    if (!sm) { mods_log("  x ped models need the vehicle spawner definitions"); return vs_fail(m, VS_ERROR); }
-    if (__sync_lock_test_and_set(&vs_active, 1)) { mods_log("  x a spawn is already running"); return vs_fail(m, VS_BUSY); }
-    VehModel *vm = &m->veh[idx];
-    int rc = -1; uint64_t ped = 0; uint32_t handle = 0;
-    m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
-    vs_phase(m, VS_PREPARING);
-    mods_log("  model: %s (%s; create p3=%d%s)", vm->display ? vm->display : vm->model, become ? "become" : "spawn", p3, become ? (f2 ? (f3 ? (f4 ? ", switch 1 1 1" : ", switch 1 1 0") : (f4 ? ", switch 1 0 1" : ", switch 1 0 0")) : (f3 ? (f4 ? ", switch 0 1 1" : ", switch 0 1 0") : (f4 ? ", switch 0 0 1" : ", switch 0 0 0"))) : "");
+#include "stub_ped_create.h"
+#include "ped_create.h"
+#include "ped_create_signatures.h"
 
-    int ld = vs_load(sm, m, pid, vm->hash, &ped, &handle);
-    if (ld == 1) {
-        vs_phase(m, VS_SPAWNING);
-        uint64_t none[1] = {0}, ref[4] = {0}, pos[4] = {0}, ent[4] = {0}, sw[4] = {0}; float f[4]; int broken = 0;
-        /* every call in here is sent with keep_tail: the model request lives in the mailbox scratch slots */
-        if (nc_call(p, pid, m->vs_n_ped_id, none, 0, 2, ref, 1, 1) != 0) broken = 1;
-        else {
-            uint64_t a[3] = { ref[0], ref[1], 1 };
-            if (nc_call(p, pid, m->vs_n_coords, a, 3, 3, pos, 1, 1) != 0) broken = 1;
+static void pc_u32(unsigned char *b, unsigned off, uint32_t x) { memcpy(b + off, &x, 4); }
+static void pc_u64(unsigned char *b, unsigned off, uint64_t x) { memcpy(b + off, &x, 8); }
+/* All ordinary C calls for creation use the existing SysV thunk on the script
+ * entry, preserving the model request in mailbox slots 10..15. */
+static int pc_cfunc(Mod *sm, uint32_t pid, uint64_t fn, uint64_t x, uint64_t y, uint64_t *out) {
+    uint64_t a[9] = {fn, x, y};
+    return nc_call(sm->pack, pid, sm->vs_thunk, a, 9, 1, out, 5, 1);
+}
+
+static int ps_run(Mod *m, uint32_t pid, int idx, int opts) {
+    Pack *p = m->pack; Mod *sm = NULL;
+    if (idx < 0 || idx >= m->nveh || opts != 1) return -1;
+    m->vs_sel = idx; m->vs_ms = 0;
+    if (p->verified != 1) return vs_fail(m, VS_BUILD_MISMATCH);
+    /* Validate both creation and the proven swap before any game call. */
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof ped_create_signatures / sizeof ped_create_signatures[0]; i++)
+        if (rpc_read(pid, p->base + ped_create_signatures[i].off, sig, 24) || memcmp(sig, ped_create_signatures[i].bytes, 24)) {
+            mods_log("  x ped creation helper signature differs"); return vs_fail(m, VS_BUILD_MISMATCH);
         }
-        if (!broken) {
-            memcpy(f, pos, 16);
-            mods_log("  info: ped ref %016llX %016llX, coords raw %016llX %016llX %016llX (as floats %.2f %.2f %.2f %.2f)",
-                     (unsigned long long)ref[0], (unsigned long long)ref[1], (unsigned long long)pos[0], (unsigned long long)pos[1], (unsigned long long)pos[2], f[0], f[1], f[2], f[3]);
-            int looks_ok = (ref[0] || ref[1]) && pos[2] == 0 && ps_plausible(f[0]) && ps_plausible(f[1]) && ps_plausible(f[2]) &&
-                           (f[0] > 0.01f || f[0] < -0.01f || f[1] > 0.01f || f[1] < -0.01f);
-            if (!looks_ok) {
-                mods_log("  x the player position did not come back in the expected format: nothing created");
-                m->vs_result = VS_ERROR;
-            } else if (nc_ensure_script_hook(p, pid) != 0) {
-                m->vs_result = VS_ERROR;
-            } else {
-                uint64_t ps[2]; f[0] += 1.5f; memcpy(ps, f, 16);
-                uint64_t c[5] = { vm->hash, ps[0], ps[1], 0 /* heading 0.0f */, (uint64_t)p3 };
-                if (nc_call(p, pid, m->ps_n_create, c, 5, 2, ent, 5, 1) != 0) broken = 1;
-                else if (!ent[0] && !ent[1]) {
-                    mods_log("  ? the create call ran but returned no ped");
-                    m->vs_result = VS_OK_UNCONFIRMED; rc = 0;
-                } else {
-                    mods_log("  ✓ ped created after %u ms (ref %016llX %016llX)", m->vs_ms, (unsigned long long)ent[0], (unsigned long long)ent[1]);
-                    m->vs_result = VS_OK; rc = 0;
-                    if (become) {
-                        uint64_t s[6] = { 0, ent[0], ent[1], (uint64_t)f2, (uint64_t)f3, (uint64_t)f4 };
-                        if (nc_call(p, pid, m->ps_n_change, s, 6, 1, sw, 5, 1) != 0) { broken = 1; rc = -1; }
-                        else if (!(sw[0] & 0xFF)) { mods_log("  ? the switch call returned 0: you may still be the old character"); m->vs_result = VS_OK_UNCONFIRMED; }
-                        else mods_log("  ✓ switch call returned 1");
-                    }
-                }
-            }
-        }
-        if (broken) m->vs_result = rpc_connected() ? VS_NOT_PICKED_UP : VS_ERROR;
+    for (unsigned i = 0; i < sizeof ped_signatures / sizeof ped_signatures[0]; i++)
+        if (rpc_read(pid, p->base + ped_signatures[i].off, sig, 24) || memcmp(sig, ped_signatures[i].bytes, 24))
+            return vs_fail(m, VS_BUILD_MISMATCH);
+    for (int q = 0; q < g_nmods; q++) if (g_mods[q].pack == p && g_mods[q].type == MT_VSPAWN) sm = &g_mods[q];
+    if (!sm) return vs_fail(m, VS_ERROR);
+    if (__sync_lock_test_and_set(&vs_active, 1)) return vs_fail(m, VS_BUSY);
+    int rc = -1, ld = -2, uncertain = 0; uint64_t ped = 0, block = 0, out[8] = {0}; uint32_t handle = 0;
+    VehModel *vm = &m->veh[idx]; m->vs_sel = idx; m->vs_result = VS_NONE; m->vs_ms = 0;
+    vs_phase(m, VS_PREPARING);
+    mods_log("  model: %s; spawn and become (raw creation queue)", vm->display ? vm->display : vm->model);
+    uint64_t cave = p->base + PC_CAVE;
+    if (sizeof ped_create_code > PC_LIMIT - PC_CAVE ||
+        ranges_overlap(cave, sizeof ped_create_code, sm->vs_thunk, VS_THUNK_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, sm->pl_batch, sizeof vs_batch_code) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->nh_scave, SC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof ped_create_code, p->base + PED_CAVE, sizeof ped_switch_code) ||
+        (p->cash_refresh && ranges_overlap(cave, sizeof ped_create_code,
+          p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))) goto done;
+    ld = vs_load(sm, m, pid, vm->hash, &ped, &handle);
+    if (ld != 1) goto done;
+    if (vs_ensure_code(pid, cave, ped_create_code, sizeof ped_create_code, "ped creation adapter") || nc_ensure_script_hook(p, pid)) goto done;
+    unsigned char player[0xa0], b[PC_SIZE] = {0}; float x, y, z, fwd[3];
+    uint64_t current = 0;
+    if (rpc_read(pid, p->base + PED_PLAYER, &current, 8) || current != ped ||
+        rpc_read(pid, ped, player, sizeof player)) {
+        mods_log("  x player changed while loading the model"); goto done;
     }
+    pl_pos(player, &x, &y, &z); memcpy(fwd, player + 0x50, 12);
+    float len2 = fwd[0]*fwd[0] + fwd[1]*fwd[1] + fwd[2]*fwd[2];
+    if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z) || !(len2 > 0.5f && len2 < 1.5f)) {
+        mods_log("  x player position/orientation invalid"); goto done;
+    }
+    uint64_t encoded_model = 0;
+    if (rpc_read(pid, p->nh_mb + VS_SCRATCH + 8, &encoded_model, 8)) goto done;
+    if (pc_cfunc(sm, pid, p->base + PC_ALLOC, PC_SIZE, 16, &block) || !block) goto done;
+    pc_u64(b, 0, p->base); pc_u32(b, 20, 1); pc_u64(b, 32, block);
+    unsigned char *d = b + PC_DESC;
+    d[0] = 1; pc_u32(d, 4, 7); d[8] = 6; pc_u32(d, 12, (uint32_t)encoded_model);
+    memcpy(d + 0x10, player + 0x40, 48);
+    float pos[4] = {x + 1.5f*fwd[0], y + 1.5f*fwd[1], z + 0.15f, 0}; memcpy(d + 0x40, pos, 16);
+    d[0x61]=d[0x62]=d[0x63]=d[0x64]=d[0x6d]=d[0x73]=1;
+    pc_u64(d, 0x78, 0xdffffffffULL); pc_u64(d, 0xa4, 0x10);
+    pc_u32(d, 0x10c, 0x1ffff); pc_u64(d, 0x128, 0xffffffff0001ffffULL);
+    memcpy(d + 0x15c, ped_create_tail, 16);
+    /* First closure captures the exact entity delivered by the engine. Copy and
+     * destructor callbacks retain/release this heap block. Other callbacks are
+     * empty except an unconditional ready predicate; no VM result is fabricated. */
+    unsigned char *cb = b + PC_CALLBACKS;
+    pc_u64(cb, 0, block + 32); pc_u64(cb, 8, cave + PC_CREATED);
+    pc_u64(cb, 16, cave + PC_COPY); pc_u64(cb, 24, cave + PC_DROP);
+    pc_u64(cb, 0x48, cave + PC_READY);
+    if (rpc_write_verified(pid, block, b, sizeof b)) {
+        pc_cfunc(sm, pid, p->base + PC_FREE, block, 0, out); block = 0; goto done;
+    }
+    uint64_t a[3] = {p->base, 0, block};
+    vs_phase(m, VS_SPAWNING);
+    if (nc_call(p, pid, cave, a, 3, 1, out, 5, 1)) { uncertain = 1; goto done; }
+    if ((uint32_t)out[0] == 0xffffffff) { mods_log("  x creation queue rejected the model"); goto done; }
+    mods_log("  ped creation queued; waiting for the engine's entity callback");
+    DWORD t0 = GetTickCount(); uint32_t status = 0; uint64_t target = 0;
+    for (;;) {
+        unsigned char result[32];
+        if (rpc_read(pid, block, result, sizeof result)) goto done;
+        memcpy(&status, result + 16, 4); memcpy(&target, result + 8, 8);
+        if (status) break;
+        if (GetTickCount() - t0 >= 10000) break;
+        Sleep(100);
+    }
+    if (status != 1 || !target) {
+        mods_log("  x creation not confirmed within 10 s; a pending job may still complete later");
+        m->vs_result = VS_OK_UNCONFIRMED; goto done;
+    }
+    mods_log("  ped creation callback received; validating the new character");
+    if (ped_switch_target(m, pid, 0, target)) {
+        mods_log("  x ped was created, but character switch was refused"); m->vs_result = VS_OK_UNCONFIRMED; goto done;
+    }
+    m->vs_result = VS_OK; rc = 0;
+    mods_log("  selected model created and current player verified");
+done:
+    if (block && !uncertain && rpc_connected()) {
+        uint64_t a[3] = {p->base, 1, block};
+        if (nc_call(p, pid, cave, a, 3, 1, out, 5, 1)) mods_log("  ped job host reference retained after uncertain cleanup");
+    }
+    if (uncertain) mods_log("  ped creation call uncertain; result storage retained for a possible late callback");
     if (ld >= -1) vs_finish(sm, m, pid);
-    vs_phase(m, VS_IDLE);
-    __sync_lock_release(&vs_active);
-    return rc;
-#endif
+    if (m->vs_result == VS_NONE) m->vs_result = rpc_connected() ? VS_ERROR : VS_NOT_PICKED_UP;
+    vs_phase(m, VS_IDLE); __sync_lock_release(&vs_active); return rc;
 }
 
 /* ---------- invitem: كمية عنصر في مخزون اللاعب (الكاش والمخزن في GTA VI) ----------

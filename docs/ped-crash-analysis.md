@@ -2,7 +2,7 @@
 
 Static analysis of the supplied eboot found two concrete interface errors in the experimental ped path: the create handler consumes arguments beyond the five supplied by the menu, including the live streaming scratch record, and its return value is not the two-slot entity reference expected by the change-ped handler. These are stronger explanations than an unverified address or flag guess. The precise instruction that crashed the console remains unknown without a crash record.
 
-This investigation did not enable ped spawning or alter the cash-redraw build. The subsequent implementation on `codex/experimental-peds` adds a guarded switch to an existing nearby ped; see [experimental-peds.md](experimental-peds.md). Model creation remains disabled. Daybreak is not required for this analysis.
+This investigation did not enable ped spawning or alter the cash-redraw build. The subsequent implementation on `codex/experimental-peds` adds a guarded switch to an existing nearby ped; see [experimental-peds.md](experimental-peds.md). The old wrapper remains disabled. A later, separate raw-queue creation experiment is documented in [ped-model-creation.md](ped-model-creation.md). Daybreak is not required for this analysis.
 
 ## Artifact and method
 
@@ -84,7 +84,7 @@ This explains why accepting arbitrary entries from the 610-model list for player
 
 Recover a legitimate creation caller's complete argument construction and result-destination allocation. Use a separate argument/result area so all consumed inputs are initialized without corrupting the streaming request. Retrieve and validate the actual 16-byte entity payload through the script value lifecycle, or reconstruct the lower-level creation path with its required ownership and context. Verify creation independently before attempting a switch. Then establish the switch's required components and a compatible character model.
 
-The console feature remains disabled. There is no new experimental ped ELF in this investigation; the separately built manual cash-redraw ELF is unchanged.
+At the end of this historical investigation the model-creation feature remained disabled. The later raw-queue experiment is documented separately. There was no new experimental ped ELF in this investigation; the separately built manual cash-redraw ELF is unchanged.
 
 ## Saved evidence
 

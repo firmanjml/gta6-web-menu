@@ -1,6 +1,6 @@
 # Experimental existing-ped switch
 
-This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. It does not claim to repair model creation, allocate script VM destinations or spawn a chosen model.
+This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. This original nearby action does not create models. The subsequent separate **Ped Models** picker uses a raw creation queue and then this same guarded swap; see [ped-model-creation.md](ped-model-creation.md). The user has since confirmed that the nearby swap works on their console.
 
 The eboot identity and detailed creation defects are recorded in [ped-crash-analysis.md](ped-crash-analysis.md). The old five-slot CREATE_PED path is disabled even if a caller loads its historical definitions manually.
 
@@ -47,7 +47,7 @@ The pool fix first identified itself as `0.3.0-exp-pool2`. The combined diagnost
 
 ## Verification and build
 
-`test/ped_stub_test.c` executes the exact emitted x86-64 bytes with real SysV trampoline functions and a bounded fake game image. It checks stack alignment, lock/unlock, reference width, all six initialized switch slots, success confirmation, both characters' missing components, stale pool generations, invalid reference, vehicle states, missing player/pool and native rejection. HTTP tests exercise the real Linux app, selection/return bookkeeping, script routing, disabled old creation, signature mismatch and timeout behavior against simulated ps5debug. These do not establish console compatibility.
+`test/ped_stub_test.c` executes the exact emitted x86-64 bytes with real SysV trampoline functions and a bounded fake game image. It checks stack alignment, lock/unlock, reference width, all six initialized switch slots, success confirmation, both characters' missing components, stale pool generations, invalid reference, vehicle states, missing player/pool and native rejection. HTTP tests exercise the real Linux app, selection/return bookkeeping, script routing, refusal of the old creation-wrapper dispatch, signature mismatch and timeout behavior against simulated ps5debug. These do not establish console compatibility.
 
 ```sh
 bash tools/stub/build-ped.sh

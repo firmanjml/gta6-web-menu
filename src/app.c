@@ -21,7 +21,7 @@
 
 /* ---------- embedded files ---------- */
 #define ASSET(n) extern const unsigned char asset_##n[], asset_##n##_end[];
-ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_experimental) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
+ASSET(defs_main) ASSET(defs_spawner) ASSET(defs_extras) ASSET(defs_experimental) ASSET(defs_peds) ASSET(index_html) ASSET(app_js) ASSET(style_css) ASSET(manifest)
 ASSET(sw_js) ASSET(icon_svg) ASSET(icon_192) ASSET(icon_512)
 
 const Asset *app_asset(const char *path) {
@@ -291,6 +291,7 @@ int app_spawn(const char *id, const char *hash_hex, int opts) {
     int i = find_mod_index(id);
     if (i < 0 || (g_mods[i].type != MT_VSPAWN && g_mods[i].type != MT_PSPAWN) || !hash_hex || opts < 0 || opts > 31) return -2;
     Mod *m = &g_mods[i]; uint64_t h = parse_hex_u64(hash_hex); int v = -1;
+    if (m->type == MT_PSPAWN && opts != 1) return -2; /* spawn-and-become only; old flag guesses are not supported */
     for (int k = 0; k < m->nveh; k++) if (m->veh[k].hash == h) v = k;   /* only models from the list can be asked for */
     if (v < 0) return -2;
     if (!is_connected()) return -3;
@@ -382,10 +383,10 @@ void app_init(const char *platform, const char *default_host) {
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
     load_def(asset_defs_extras, asset_defs_extras_end, "extras");
-    /* Existing-ped switch experiment is available on both platforms. The broken
-     * model-creation card stays unloaded, including when GTA6_EXPERIMENTAL is set. */
+    /* Both creation and the existing nearby switch are explicit experiments. */
     load_def(asset_defs_experimental, asset_defs_experimental_end, "experimental");
+    load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
     publish();
-    logf_("Build: %s. Cash binding refresh, ped handle fix and pool scan enabled.", APP_VERSION);
+    logf_("Build: %s. Ped model creation queue, nearby swap and cash binding refresh enabled.", APP_VERSION);
     logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
 }

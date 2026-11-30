@@ -105,8 +105,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-cash4');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-cash4.')));
+  assert.equal(s.app.version, '0.3.0-exp-pedmodels1');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pedmodels1.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
@@ -379,12 +379,68 @@ test('a second instance on the same port replaces the first (payload sent twice)
 });
 
 // ---------- experimental switch to an existing nearby ped ----------
-test('experimental actions are available by default; legacy create endpoint stays absent', async () => {
+test('experimental actions and the complete ped catalog are available by default', async () => {
   const r = await rig({ experimental: false }); const s = await r.connect();
   for (const id of ['gta6_cash_redraw', 'gta6_ped_nearby', 'gta6_ped_restore']) assert.equal(s.cards.find((c) => c.id === id).cat, 'Experimental');
-  assert.ok(!s.cards.some((c) => c.type === 'pspawn'));
+  assert.equal(s.cards.find((c) => c.type === 'pspawn').nveh, 610);
+  const catalog = await r.get('/api/vehicles');
+  assert.equal(catalog.filter((v) => v.card === 'gta6_ped_spawn').length, 610);
   assert.equal((await r.spawnPed(P.dog)).status, 400); assert.equal(r.mock.writes, 0);
   await r.stop();
+});
+
+test('selected ped model: create the requested model, switch to its exact callback entity, then restore', async () => {
+  const r = await rig(); await r.connect(); const before = r.mock.u64(A.playerPed);
+  assert.equal((await r.spawnPed(P.mandy, 1)).status, 200); const s = await r.idle();
+  assert.equal(s.spawn.result, 'ok');
+  assert.equal(r.mock.peds.length, 1); assert.equal(r.mock.peds[0].hash, P.mandy);
+  assert.equal(r.mock.calls.find((c) => c.fn === 'PedSwitch').handle, 0xa0007, 'must select the created ped, not the nearest existing slot 6');
+  assert.equal(r.mock.u64(A.playerPed), r.mock.peds[0].ent);
+  assert.equal(r.mock.requests.size, 0); assert.equal(r.mock.pedBlocks.size, 0);
+  assert.ok(names(r.mock).indexOf('PedHostRelease') < names(r.mock).indexOf('StreamRelease'));
+  assert.ok(s.log.some((l) => /selected model created and current player verified/.test(l.t)));
+  await r.post('/api/apply?id=gta6_ped_restore&opt=0'); await r.idle();
+  assert.equal(r.mock.u64(A.playerPed), before);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('ped models reject legacy flags and unknown hashes before writes', async () => {
+  const r = await rig(); await r.connect();
+  for (const flags of [0, 2, 31]) assert.equal((await r.spawnPed(P.dog, flags)).status, 400);
+  assert.equal((await r.spawnPed('DEADBEEFDEADBEEF', 1)).status, 400);
+  assert.equal((await r.spawnPed(P.cat, 1)).status, 200);
+  assert.equal((await r.idle()).spawn.result, 'unknown_model');
+  assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
+});
+
+test('ped creation signature mismatch refuses before streaming or writes', async () => {
+  const r = await rig({ pedCreateWrongSignature: true }); await r.connect();
+  await r.spawnPed(P.lucia, 1); assert.equal((await r.idle()).spawn.result, 'build_mismatch');
+  assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
+});
+
+test('ped queue rejection, allocation failure and incompatible components keep the player and release requests', async () => {
+  for (const flag of ['pedQueueRejected', 'pedAllocFail', 'pedNoComponents']) {
+    const r = await rig({ [flag]: true }); await r.connect(); const before = r.mock.u64(A.playerPed);
+    await r.spawnPed(P.dog, 1); const s = await r.idle();
+    assert.equal(s.spawn.result, flag === 'pedNoComponents' ? 'unconfirmed' : 'error');
+    assert.equal(r.mock.u64(A.playerPed), before); assert.equal(r.mock.requests.size, 0);
+    assert.equal(r.mock.pedBlocks.size, 0); assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
+test('ped creation callback timeout does not switch or reuse its result storage', async () => {
+  const r = await rig({ pedNeverCreated: true }); await r.connect(); const before = r.mock.u64(A.playerPed);
+  await r.spawnPed(P.lucia, 1); const s = await r.idle(18000);
+  assert.equal(s.spawn.result, 'unconfirmed'); assert.equal(r.mock.u64(A.playerPed), before);
+  assert.ok(!names(r.mock).includes('PedSwitch')); assert.equal(r.mock.requests.size, 0);
+  const firstBlock = r.mock.calls.find((c) => c.fn === 'PedCreateQueue').block;
+  r.mock.opts.pedNeverCreated = false; await r.spawnPed(P.mandy, 1); assert.equal((await r.idle()).spawn.result, 'ok');
+  assert.notEqual(r.mock.calls.filter((c) => c.fn === 'PedCreateQueue')[1].block, firstBlock);
+  // A late callback only writes its retained heap state, never a later mailbox.
+  r.mock.w64(firstBlock + 8n, 0xdeadbeefn); r.mock.w32(firstBlock + 16n, 1);
+  assert.equal(r.mock.u64(A.playerPed), r.mock.peds[0].ent);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
 test('nearby switch uses script stub, confirms actual player and restores original', async () => {
