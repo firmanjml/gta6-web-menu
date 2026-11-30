@@ -819,16 +819,22 @@ static int ped_switch(Mod *m, uint32_t pid, int restore) {
             return ped_result(m, "Ped build check failed", 0);
         }
     }
-    uint64_t player = 0, pool = 0, objects = 0, controls = 0; uint32_t h[2], mask = 0, ph = 0;
+    uint64_t player = 0, pool = 0, objects = 0, controls = 0; uint32_t h[2], mask = 0, component_id = 0, ph = 0;
     unsigned char P[0xa0], E[0xa0];
     if (rpc_read(pid, p->base + PED_PLAYER, &player, 8) || !player || rpc_read(pid, player, P, sizeof P))
         return ped_result(m, "No player in story mode", 0);
-    memcpy(&ph, P + 0x9c, 4);
+    memcpy(&component_id, P + 0x9c, 4);
     if (rpc_read(pid, p->base + PED_POOL, &pool, 8) || !pool || rpc_read(pid, pool, &objects, 8) ||
         rpc_read(pid, pool + 8, h, 8) || rpc_read(pid, pool + 0x20, &controls, 8) || rpc_read(pid, pool + 0x28, &mask, 4) ||
         !objects || !controls || !mask || h[0] < sizeof E || h[0] > 0x10000 || !h[1] || h[1] > PED_MAX_CAP ||
-        (ph & 0x1ffff) >= h[1] || objects + (uint64_t)(ph & 0x1ffff) * h[0] != player || P[0x30] != 3)
+        (component_id & 0x1ffff) >= h[1] || (component_id & 0x3e0000) != 0x60000 ||
+        objects + (uint64_t)(component_id & 0x1ffff) * h[0] != player || P[0x30] != 3)
         return ped_result(m, "Ped pool invalid", 0);
+    uint32_t player_state = 0;
+    if (rpc_read(pid, controls + (uint64_t)(component_id & 0x1ffff) * 4, &player_state, 4) || (~player_state & mask))
+        return ped_result(m, "Current ped slot inactive", 0);
+    ph = (player_state & 0x7fe0000) | (component_id & 0x1ffff);
+    mods_log("  ped pool: capacity %u, stride %X, active mask %X; player component %X, pool handle %X", h[1], h[0], mask, component_id, ph);
 
     struct { uint64_t ptr; uint32_t handle; float distance; } pick[8]; int npick = 0;
     if (restore) {
@@ -842,21 +848,30 @@ static int ped_switch(Mod *m, uint32_t pid, int restore) {
         if (!pl_ok(px) || !pl_ok(py) || !pl_ok(pz)) return ped_result(m, "Player position invalid", 0);
         uint32_t *state = malloc((size_t)h[1] * 4);
         if (!state || rpc_read(pid, controls, state, h[1] * 4)) { free(state); return ped_result(m, "Ped pool unreadable", 0); }
+        unsigned active = 0, unreadable = 0, wrong_type = 0, wrong_id = 0, bad_pos = 0, outside = 0, in_range = 0;
         for (unsigned i = 0; i < h[1]; i++) {
-            uint64_t ptr = objects + (uint64_t)i * h[0]; uint32_t handle = 0;
-            if (ptr == player || (~state[i] & mask) || rpc_read(pid, ptr, E, sizeof E)) continue;
-            memcpy(&handle, E + 0x9c, 4);
-            if (E[0x30] != 3 || (handle & 0x1ffff) != i || (state[i] & 0x7fe0000) != (handle & 0xfffe0000)) continue;
+            uint64_t ptr = objects + (uint64_t)i * h[0]; uint32_t id = 0;
+            if (ptr == player || (~state[i] & mask)) continue;
+            active++;
+            if (rpc_read(pid, ptr, E, sizeof E)) { unreadable++; continue; }
+            memcpy(&id, E + 0x9c, 4);
+            if (E[0x30] != 3) { wrong_type++; continue; }
+            if ((id & 0x1ffff) != i || (id & 0x3e0000) != 0x60000) { wrong_id++; continue; }
+            /* Pool generation is independent of the component ID above. */
+            uint32_t handle = (state[i] & 0x7fe0000) | i;
             float x, y, z; pl_pos(E, &x, &y, &z);
-            if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z)) continue;
+            if (!pl_ok(x) || !pl_ok(y) || !pl_ok(z)) { bad_pos++; continue; }
             float dx = x - px, dy = y - py, dz = z - pz, d = dx * dx + dy * dy + dz * dz;
-            if (!(d <= 900.0f)) continue;
+            if (!(d <= 900.0f)) { outside++; continue; }
+            in_range++;
             int k = npick;
             if (k == 8) { if (d >= pick[7].distance) continue; k = 7; } else npick++;
             while (k > 0 && d < pick[k - 1].distance) { pick[k] = pick[k - 1]; k--; }
             pick[k].ptr = ptr; pick[k].handle = handle; pick[k].distance = d;
         }
         free(state);
+        mods_log("  ped scan: %u active others, %u unreadable, %u wrong type, %u bad component IDs, %u bad positions, %u outside 30m, %u nearby", active, unreadable, wrong_type, wrong_id, bad_pos, outside, in_range);
+        mods_log("  player position: %.2f %.2f %.2f; selected %d candidates", px, py, pz, npick);
         if (!npick) return ped_result(m, "No nearby ped within 30 m", 0);
     }
     uint64_t cave = p->base + PED_CAVE;

@@ -8,9 +8,9 @@ The eboot identity and detailed creation defects are recorded in [ped-crash-anal
 
 `ped_switch` in `src/mods.c` requires a positively verified build. Before any hook/stub write it compares ten helper entry signatures, each 24 bytes, to this exact supplied SELF. A mismatch blocks the ped action without blocking unrelated menu features. `src/ped_signatures.h` records those bytes.
 
-The host scans the current ped pool at image offset `0xDCECE80`, bounds capacity to 8192 and stride to `0xA0..0x10000`, and validates active flags, slot generation, type byte 3 and the object's handle. Position uses the same packed-sector decoder as vehicle placement. Only the nearest eight candidates within 30 m are tried. Empty or malformed pools cause no writes. The remembered original character is selected directly by its saved pointer and handle for return.
+The host scans the current ped pool at image offset `0xDCECE80`, bounds capacity to 8192 and stride to `0xA0..0x10000`, and validates active flags, slot generation, type byte 3 and the object's component ID. Position uses the same packed-sector decoder as vehicle placement. Only the nearest eight candidates within 30 m are tried. Empty or malformed pools cause no writes. The remembered original character is selected directly by its saved pointer and pool-generation handle for return.
 
-The generated 1027-byte stub occupies image `0x8F69B00..0x8F69F03`, within the existing unused code-padding region ending at `0x8F6A180`. Installation requires empty or identical bytes and refuses overlap with cash, hooks and the vehicle stubs. No extra bss scratch is allocated. Four input slots and six output slots use the existing mailbox, leaving streaming-request scratch intact.
+The generated 1107-byte stub occupies image `0x8F69B00..0x8F69F53`, within the existing unused code-padding region ending at `0x8F6A180`. Installation requires empty or identical bytes and refuses overlap with cash, hooks and the vehicle stubs. No extra bss scratch is allocated. Four input slots and six output slots use the existing mailbox, leaving streaming-request scratch intact.
 
 The stub runs on the script entry (flag 5), takes the game's recursive native lock and revalidates current player identity and both pool generations. For both characters it requires:
 
@@ -32,6 +32,16 @@ The original pointer, handle and PID are remembered before first dispatch, inclu
 The action row retains a readable result, including `Player changed (experimental)`, `Original character restored`, missing target/components, helper mismatch or incomplete call. Detailed status codes are logged: 1 success, 2 changed current player, 3 missing pool, 4 stale identity, 5 component refusal, 6 invalid reference, 7 native rejection, 8 vehicle refusal. Component refusal detail identifies which check failed (1–5 current player, 9–13 target).
 
 The game may still crash or behave incorrectly after a successful switch: mission state, ownership, cameras, inventory, actor roles and other deeper model assumptions are not fully recovered. Native-lock protection and pool checks reduce specific risks; they are not a claim of console safety. No game process was executed during development.
+
+## Console report and pool-handle correction, 2026-11-30
+
+The first console test repeatedly reported `No nearby ped within 30 m`, before any ped stub dispatch, and therefore `No original character saved` on return. That report does not establish whether the test area contained eligible NPCs, but source comparison exposed a definite filter bug: the original implementation compared the upper bits of the typed component ID at entity `+0x9C` with the pool's generation bits. These are different handle domains.
+
+Direct Ghidra evidence in the supplied eboot: component resolver image `0x226D0` requires type bits `(id & 0x3E0000) == 0x60000`; pool consumer image `0x278F40` validates a generation handle against pool state and only then reads entity `+0x9C` to call a component helper. Slot iterator image `0x162500` likewise reads the component ID after active-slot validation. The corrected scanner constructs `(state & 0x7FE0000) | slot` as the pool handle, validates the component ID's type and slot separately, and passes that component ID to component helpers inside the stub. Return bookkeeping saves the pool handle, preserving generation checks.
+
+Tests deliberately use component IDs `0x60000/0x60001` and independent pool handles `0xA0000/0xA0001`; these are illustrative test values, not console captures. Tests require component helpers to receive the former, the pool validator to use the latter, and a recycled pool generation to be rejected. The HTTP mock also uses differing handle domains so the old scanner would fail its happy-path test.
+
+Every attempt now logs pool capacity, stride, active mask, both current-player handle forms, player position, and counts for active other slots, unreadable objects, wrong type/ID, invalid positions and distance rejection. This distinguishes a filter failure from an empty area in the next console test. If an older ped stub was installed, restart the game before testing the changed stub; it intentionally will not overwrite different installed code.
 
 ## Verification and build
 

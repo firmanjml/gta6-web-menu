@@ -367,6 +367,8 @@ test('nearby switch uses script stub, confirms actual player and restores origin
   assert.notEqual(r.mock.u64(A.playerPed), before); assert.equal(r.mock.u64(A.got), pad);
   assert.equal(r.mock.calls.filter((c) => c.fn === 'PedSwitch').length, 1);
   assert.equal(r.mock.calls.find((c) => c.fn === 'PedSwitch').thread, 'script');
+  assert.equal(r.mock.calls.find((c) => c.fn === 'PedSwitch').handle, 0xa0006, 'pool generation differs from component ID 0x60006');
+  assert.ok(s.log.some((l) => /1 active others.*1 nearby/.test(l.t)));
   await r.post('/api/apply?id=gta6_ped_restore&opt=0'); s = await r.idle();
   assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Original character restored');
   assert.equal(r.mock.u64(A.playerPed), before);
@@ -406,7 +408,7 @@ test('return refuses a recycled original; repeated switches retain the first ori
   await r.post('/api/apply?id=gta6_ped_restore&opt=0'); let s = await r.idle();
   assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Original unavailable/on vehicle');
   assert.equal(r.mock.u64(A.playerPed), before);
-  r.mock.w32(controls + 5n * 4n, 0x80060000);
+  r.mock.w32(controls + 5n * 4n, 0x800a0000);
   await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); await r.idle();
   await r.post('/api/apply?id=gta6_ped_restore&opt=0'); s = await r.idle();
   assert.equal(s.cards.find((c) => c.id === 'gta6_ped_restore').text, 'Already original character');

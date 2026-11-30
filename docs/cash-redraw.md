@@ -16,6 +16,8 @@ The four entry signatures participate in the existing build check. The refresh r
 
 `cash refresh call completed` means the emitter returned; its event pool can still reject a notification, and HUD consumption has not been observed. Failure or timeout logs `cash redraw call did not complete` and leaves the action incomplete. A redraw failure does not change the previously written cash value or automatically retry an uncertain call.
 
+Console result reported on 2026-11-30: wallet writes of 10000, 5000 and 15000 were verified, and repeated notification calls read back those amounts with stash 20000. The user confirmed that the displayed cash stayed stale after pressing redraw. Thus this notification path did not refresh the HUD in that test; a returned call is not a successful redraw. The action remains available for comparison, but the actual HUD invalidation/consumer path is unresolved. The ped pool-scan correction does not change this cash implementation.
+
 Build and host checks:
 
 ```sh

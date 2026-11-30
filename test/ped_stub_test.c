@@ -19,6 +19,7 @@ static void lock_(uint64_t p) { assert(p == (uintptr_t)image + PED_LOCK); depth+
 static void unlock_(uint64_t p) { assert(p == (uintptr_t)image + PED_LOCK && depth == 1); depth--; }
 static uint64_t component(uint32_t h, int c) {
     assert(depth == 1); unsigned i = h & 0x1ffff; assert(i < 2);
+    assert(h == 0x60000 + i); /* component helpers must not receive pool generation 0xA0000 */
     return missing == 1 + (int)i * 8 + c ? 0 : (uintptr_t)comps[i][c];
 }
 static uint64_t ctype(uint32_t h) { return component(h, 0); }
@@ -45,7 +46,7 @@ static void setup(void) {
     depth = maxdepth = lockcalls = nativecalls = refs = resolves = missing = vehicle = reject = wrongref = 0;
     put64(pool, (uintptr_t)objects); put32(pool + 8, sizeof objects[0]); put32(pool + 12, 3);
     put64(pool + 0x20, (uintptr_t)states); put32(pool + 0x28, 0x80000000);
-    for (int i = 0; i < 3; i++) { states[i] = 0x80060000; objects[i][0x30] = 3; put32(objects[i] + 0x9c, 0x60000 + i); }
+    for (int i = 0; i < 3; i++) { states[i] = 0x800a0000; objects[i][0x30] = 3; put32(objects[i] + 0x9c, 0x60000 + i); }
     for (int i = 0; i < 2; i++) {
         put64(comps[i][0] + 0x18, (uintptr_t)pool);
         put64(comps[i][1] + 0x640, (uintptr_t)pool);
@@ -61,12 +62,13 @@ int main(void) {
     bind_(PED_APPEARANCE_COMPONENT, cappearance); bind_(PED_VEHICLE_COMPONENT, cvehicle);
     int len; const unsigned char *code = mods_ped_stub(&len); assert(len <= PED_CAVE_LIMIT - PED_CAVE);
     memcpy(image + PED_CAVE, code, len); void (*stub)(Ctx *) = (void *)(image + PED_CAVE);
-    uint64_t args[16] = {(uintptr_t)image,0x60001,(uintptr_t)objects[0],(uintptr_t)objects[1]}, out[8] = {0};
+    uint64_t args[16] = {(uintptr_t)image,0xa0001,(uintptr_t)objects[0],(uintptr_t)objects[1]}, out[8] = {0};
     Ctx ctx = {args,out,4,6};
     setup(); stub(&ctx); assert(out[0] == PED_SWITCH_OK && nativecalls == 1 && refs == 1 && resolves == 1 && depth == 0 && maxdepth == 1 && lockcalls == 1);
-    assert(out[1] == (uintptr_t)objects[0] && out[2] == (uintptr_t)objects[1] && out[3] == 0x60000 && out[4] == 0x60001);
+    assert(out[1] == (uintptr_t)objects[0] && out[2] == (uintptr_t)objects[1] && out[3] == 0xa0000 && out[4] == 0xa0001);
     assert(get64(image + PED_PLAYER) == (uintptr_t)objects[1]);
     for (int i = 0; i < 2; i++) for (int c = 0; c < 5; c++) { setup(); missing = 1 + i * 8 + c; stub(&ctx); assert(out[0] == PED_COMPONENTS && out[5] == (uint64_t)missing && !nativecalls && !depth); }
+    setup(); states[1] = 0x800c0000; stub(&ctx); assert(out[0] == PED_STALE && !nativecalls && !depth);
     setup(); states[1] = 0; stub(&ctx); assert(out[0] == PED_STALE && !nativecalls && !depth);
     setup(); put32(objects[1] + 0x9c, 0x80001); stub(&ctx); assert(out[0] == PED_STALE && !nativecalls && !depth);
     setup(); put64(comps[1][1] + 0x650, 0); stub(&ctx); assert(out[0] == PED_COMPONENTS && !nativecalls && !depth);

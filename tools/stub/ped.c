@@ -25,7 +25,9 @@ static __attribute__((always_inline)) inline u64 live(u64 pool, u32 handle) {
     u32 state = ((u32 *)controls)[slot];
     if ((~state & mask) || (state & 0x7fe0000) != (handle & 0xfffe0000)) return 0;
     u64 obj = objects + (u64)slot * stride;
-    if (*(u32 *)(obj + 0x9c) != handle || *(u8 *)(obj + 0x30) != 3) return 0;
+    /* +0x9c is the typed component ID, NOT the pool generation handle. */
+    u32 id = *(u32 *)(obj + 0x9c);
+    if ((id & 0x1ffff) != slot || (id & 0x3e0000) != 0x60000 || *(u8 *)(obj + 0x30) != 3) return 0;
     return obj;
 }
 
@@ -39,16 +41,21 @@ void stub(Ctx *ctx) {
     if (!player || player != a[2]) goto done;
     r[0] = PED_BAD_POOL;
     if (!pool) goto done;
-    u32 ph = *(u32 *)(player + 0x9c), th = (u32)a[1];
-    r[3] = ph;
+    u32 player_id = *(u32 *)(player + 0x9c), th = (u32)a[1];
     r[0] = PED_STALE;
     target = live(pool, th); r[2] = target;
-    if (live(pool, ph) != player || !target || target != a[3] || target == player) goto done;
+    if (!target || target != a[3] || target == player) goto done;
+    u32 slot = player_id & 0x1ffff;
+    if (slot >= *(u32 *)(pool + 12)) goto done;
+    u32 ph = (((u32 *)*(u64 *)(pool + 0x20))[slot] & 0x7fe0000) | slot;
+    r[3] = ph;
+    if (live(pool, ph) != player) goto done;
+    u32 target_id = *(u32 *)(target + 0x9c);
     r[0] = PED_COMPONENTS;
     /* These are observed assumptions of the internal switch. They reduce risk;
      * they do not prove every ambient model supports becoming the player. */
     for (int i = 0; i < 2; i++) {
-        u32 h = i ? th : ph;
+        u32 h = i ? target_id : player_id;
         u64 comp = ((Component)(base + PED_TYPE_COMPONENT))(h);
         r[5] = 1 + i * 8;
         if (!comp || !*(u64 *)(comp + 0x18)) goto done;

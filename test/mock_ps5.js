@@ -133,9 +133,9 @@ class MockPs5 {
     this.w64(A.pedPool, PED_POOL_HDR); this.w64(PED_POOL_HDR, PED_OBJECTS);
     this.w32(PED_POOL_HDR + 8n, 0x400); this.w32(PED_POOL_HDR + 12n, 16);
     this.w64(PED_POOL_HDR + 0x20n, PED_CONTROLS); this.w32(PED_POOL_HDR + 0x28n, 0x80000000);
-    this.w32(PED_CONTROLS + 5n * 4n, 0x80060000);
+    this.w32(PED_CONTROLS + 5n * 4n, 0x800a0000);
     if (!o.pedNoNearby) {
-      this.w32(PED_CONTROLS + 6n * 4n, 0x80060000); this.w32(NEAR_PED + 0x9Cn, 0x60006);
+      this.w32(PED_CONTROLS + 6n * 4n, 0x800a0000); this.w32(NEAR_PED + 0x9Cn, 0x60006);
       this.write(NEAR_PED + 0x30n, Buffer.from([3])); this.setEntityPos(NEAR_PED, [PLAYER_POS[0] + 3, PLAYER_POS[1], PLAYER_POS[2]]);
     }
     if (!o.noPool) { this.w64(A.vehPool, POOL_HDR); this.w64(POOL_HDR, POOL_OBJS); this.w32(POOL_HDR + 8n, POOL_STRIDE); this.w32(POOL_HDR + 0xCn, POOL_CAP); }
@@ -227,10 +227,11 @@ class MockPs5 {
       if (!this.read(fn, PED_STUB.length).equals(PED_STUB)) this.errors.push('ped stub bytes differ');
       if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('ped switch dispatch differs');
       const old = this.u64(A.playerPed), handle = Number(args[1]), target = PED_OBJECTS + BigInt(handle & 0x1ffff) * 0x400n;
-      const oldHandle = this.u32(old + 0x9Cn);
+      const oldSlot = this.u32(old + 0x9Cn) & 0x1ffff;
+      const oldHandle = (this.u32(PED_CONTROLS + BigInt(oldSlot) * 4n) & 0x7fe0000) | oldSlot;
       let result = 1n;
       if (old !== args[2]) result = 2n;
-      else if (this.opts.pedStaleTarget || target !== args[3] || this.u32(target + 0x9Cn) !== handle || !(this.u32(PED_CONTROLS + BigInt(handle & 0x1ffff) * 4n) & 0x80000000)) result = 4n;
+      else if (this.opts.pedStaleTarget || target !== args[3] || (this.u32(target + 0x9Cn) & 0x1ffff) !== (handle & 0x1ffff) || (this.u32(PED_CONTROLS + BigInt(handle & 0x1ffff) * 4n) & 0x7fe0000) !== (handle & 0xfffe0000) || !(this.u32(PED_CONTROLS + BigInt(handle & 0x1ffff) * 4n) & 0x80000000)) result = 4n;
       else if (this.opts.pedNoComponents) result = 5n;
       else if (this.opts.pedWrongRef) result = 6n;
       else if (this.opts.pedReject) result = 7n;
