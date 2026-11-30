@@ -104,7 +104,7 @@ test('weapon catalog covers all 99 named specs with 26 inventory aliases and gua
   assert.equal(card.options.length, 99);
   assert.equal(new Set(card.options.map((o) => o.source_spec)).size, 99);
   assert.equal(card.options.filter((o) => o.grant_id_kind === 'inventory_alias').length, 26);
-  const grants = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'weapon-grant-actions.json'), 'utf8')).actions;
+  const grants = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'weapon-grant-actions.json'), 'utf8'));
   assert.equal(grants.length, 43); assert.equal(new Set(grants.map((g) => g.spec)).size, 43);
   for (const g of grants) {
     assert.ok(card.options.some((o) => o.source_hash === g.spec)); assert.notEqual(g.spec, g.action);

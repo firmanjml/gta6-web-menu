@@ -1,6 +1,6 @@
 # GTA VI Web Menu
 
-A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus vehicle spawning, player actions and a weapon menu. No PC stays in the loop.
+A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**. No PC stays in the loop.
 
 | Main menu | Vehicle Spawner | Player |
 |---|---|---|
@@ -77,37 +77,19 @@ What had to change: code stubs. It is 55 bytes, sits in the same zero padding af
 
 Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
 
-## Player actions and cash redraw
+## Ped models (spawn animals, change character): not available
 
-The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash Update Hud (Experimental)** is under **Money**; its HUD effect still needs confirmation.
+v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
 
-Set wallet cash under **Money**, then choose **Money → Cash Update Hud (Experimental)** separately. Setting cash never triggers redraw automatically.
+What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. That native is only marked "likely" in the native DB, and Live Mods' notes report the same crash, so its real arguments are probably different from the documented ones. Until someone works out the right call there is no safe way to create a ped from here.
 
-For nearby switching, unpause, leave vehicles and stand near a person. **Become a nearby ped** tries the nearest eight live ped candidates within 30 m. It checks helper entry signatures against the supplied eboot, pool generation and character components, constructs a real 16-byte reference and calls the switch on the script thread with flags `0 0 0`. It confirms success by reading the actual player pointer. Unsupported candidates are refused. No new model is spawned.
-
-**Return to original character** uses the original pointer and pool handle remembered before the first attempted switch in this payload session. The original must still exist, and both characters must be on foot. This is a best-effort character switch, not save-game or crash recovery. Read the action's result and **Log** after each test. See [implementation and test details](docs/experimental-peds.md).
-
-### Ped Models: spawn and become
-
-**Player → Ped Models** contains the existing 610-model catalog. Search by display name, model name or group, select an entry, then press **Spawn & become**. **Return to original character** is available inside this picker and under Player. The nearby-ped action remains available separately.
-
-The old five-slot `CREATE_PED` wrapper call is still removed. This implementation uses the internal asynchronous creation queue recovered from the supplied eboot, captures the created entity through an engine callback and passes that exact entity to the guarded switch already used by the working nearby action. It does not substitute another nearby ped. Model loading has a 6 s limit; creation callbacks have a separate 10 s limit. Only an observed player-pointer change reports success.
-
-The user has confirmed selected-model spawning works on their console. Some models may create successfully but lack the components needed to become the player. A timed-out job can still create a ped later, and a created ped is not deleted if switching is refused. Read the log before retrying. See [the recovered interface, lifetime handling and test coverage](docs/ped-model-creation.md). The earlier crash investigation is preserved in [ped-crash-analysis.md](docs/ped-crash-analysis.md).
-
-## Weapons
-
-Open **Weapons → Give weapon**, search by name, item identifier or group, and tap a weapon to submit one request. The menu retains 99 named weapon specs. **43 have verified standalone grant-action mappings** in `0.3.0-weapons5`; the other 56 report **No standalone grant available** before game writes. This includes Molotov, Frag Grenade and Sticky Bomb: a multi-weapon bundle is not used to grant one selected weapon.
-
-The Ghidra recheck and live capture found that the 569-row give table contains action IDs, which differ from both weapon specs and inventory aliases. The adapter uses verified action keys and rechecks the effective weapon target on the script thread. `weapons5` corrects the route that rejected the captured story inventory `C0000003`: it verifies inventory registration, then calls the engine's allocation, weapon operation and submission helpers. The user confirmed weapon granting works after restarting the game. **Request accepted** reports a queued inventory transaction; check the weapon wheel for each selected weapon. See [recovered interfaces, mappings and console retest](docs/weapon-menu.md).
-
-[Weapon menu phone preview — simulated console](docs/menu-weapons.png).
+The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`) and is exercised by the tests against the simulated console. The Linux build loads it with `GTA6_EXPERIMENTAL=1`; the PS5 payload never does.
 
 ## Known issues
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
-- **6 stars:** v0.3.1 fixes the active point ceiling of 17,010, which was below the sixth-star threshold of 17,011. The action reads the current thresholds, calls the engine's point-ceiling setter and wanted setter, then verifies six stars and sufficient points through readback. It preserves the configured default and larger active caps. Engine resets or mission overrides may later change the active cap. See [six-star evidence and verification](docs/wanted-six.md).
-- **Wanted level → None and appearance recognition:** Ghidra tracing confirms that ordinary zero already clears local appearance snapshots; the additional observer cleanup deletes tracked recognition associations. The guarded source experiment now checks the engine's association lookup, six local profile flags, three witness-report banks, and zero stars/points. The visible “Appearance seen” behavior still needs console testing; the testing ELF includes this reset. See [the evidence and test limits](docs/wanted-clear-analysis.md).
+- **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
+- **Wanted level → None turns the stars red instead of removing them** (reported from a console). That happens with Live Mods' native call and also with the internal function Basic Menu uses, which the menu calls now. What red stars mean in the game is not known here.
 
 ## Options from Live Mods
 
@@ -116,8 +98,6 @@ Cash, home stash, clock speed, freeze time, set time, health, stamina, invincibl
 Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of field, no lens flare) are not included.
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
-
-Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Money → Cash Update Hud (Experimental) → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
 
 ## Notes
 
@@ -159,9 +139,7 @@ make test                                            # needs Node.js 20+
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
 | `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
-| `defs/ped_spawner.json` | Selected-model creation card: 610 model names from the native DB |
-| `defs/player_actions.json` | Nearby-ped switch and return to original character |
-| `defs/weapons.json` | 99 named weapon choices, with source IDs and guarded grant requests |
+| `defs/ped_spawner.json` | Ped model card (switched off: crashes the game): natives and 610 model names from the native DB |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
@@ -178,7 +156,7 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. Selected-model creation has separate native ABI/lifetime tests and HTTP tests for exact callback-target switching, allocation/queue failures and timeouts.
+- Ped models (switched off on the console): the calls run on the script thread; an unreadable position or a failed create stops safely; the model request is always released; the card is absent unless enabled.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
 Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.
@@ -189,7 +167,7 @@ Save your game first. Keep a way to send payloads ready. Do each step only if th
 
 1. **Payload starts.** Game in story mode, ps5debug-NG loaded, send the ELF. Expect a notification with the address. Open the page. *Fail: no notification, or the page does not load.*
 2. **Connect is read-only.** The header should say "Connected · game running · FW 10.xx" with no version warning. *Fail: "unsupported game version" (wrong build: stop here) or "ps5debug is running but the game is not".*
-3. **A known-good card.** Press Wanted level ★, then None. The star options use the existing native path; None now uses the separately guarded recognition reset described above. Read its log and test appearance recognition separately. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
+3. **A known-good card.** Press Wanted level ★, then None. This is plain Live Mods behaviour and proves the hook and mailbox work on your firmware. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
 4. **First spawn.** On foot, in an open area, pick **Sanchez** (one of Basic Menu's quick spawns) and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
 5. **Repeat and release.** Spawn two more different vehicles. Each should load and appear; the earlier ones stay.
 6. **Timeout path.** Open the pause menu, press Spawn. Expect "The game did not run the call". Unpause, spawn again: it should work.

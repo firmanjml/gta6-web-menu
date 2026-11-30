@@ -58,7 +58,7 @@ const WS_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'wanted_si
 const WG_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_weapon_give.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const WG_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'weapon_give_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const WEAPONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'weapons.json'), 'utf8')).mods[0].options;
-const WEAPON_GRANTS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'weapon-grant-actions.json'), 'utf8')).actions;
+const WEAPON_GRANTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'weapon-grant-actions.json'), 'utf8'));
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 

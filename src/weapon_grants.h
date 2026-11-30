@@ -1,4 +1,4 @@
-/* Verified single-operation grant actions; see docs/weapon-grant-actions.json. */
+/* Verified single-operation grant actions; test/fixtures/weapon-grant-actions.json. */
 #ifndef WEAPON_GRANTS_H
 #define WEAPON_GRANTS_H
 typedef struct { uint32_t spec,action,direct,preset,kit,quantity; unsigned char flags; } WeaponGrant;
