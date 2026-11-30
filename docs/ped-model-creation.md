@@ -1,6 +1,6 @@
 # Selected ped creation experiment
 
-Build `0.3.0-exp-pedmodels1` adds a separate **Ped Models** entry to the index page. It reuses the existing 610 model names/hashes, supports search by name/model/group, and offers one action: **Spawn & become**. Return to the saved original character is available inside this picker. The user confirmed the separate nearby-ped swap works; this new creation path has only static analysis, native adapter tests and simulated-console tests so far.
+Build `0.3.0-exp-pedmodels1` adds a separate **Ped Models** entry to the index page. It reuses the existing 610 model names/hashes, supports search by name/model/group, and offers one action: **Spawn & become**. Return to the saved original character is available inside this picker. The user has now reported that both selected-model spawning and nearby swapping work well on their console. Build `0.3.0-exp-pedmodels2` moves **Ped Models**, **Become a nearby ped** and **Return to original character** into **Player**; the creation/switch implementation is unchanged.
 
 The old five-slot `CREATE_PED` dispatch is removed. The new implementation queues an internal creation descriptor, waits for the engine's created-entity callback and passes that exact pointer to the existing guarded swap. It never chooses a different nearby ped as a fallback. It reports success only after the current-player pointer is observed to equal that entity.
 
@@ -60,4 +60,4 @@ make test
 make ps5 PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk
 ```
 
-For the console test, load this new ELF and confirm `0.3.0-exp-pedmodels1` on the Connection page or startup log. Select a human model under **Ped Models**, press **Spawn & become**, then read the result/log. Preserve a log that includes `ped creation queued`, callback receipt/refusal and the switch status. The previous cash-binding experiment is inherited unchanged.
+For the console test, load this new ELF and confirm `0.3.0-exp-pedmodels2` on the Connection page or startup log. Select a model under **Player → Ped Models**, press **Spawn & become**, then read the result/log. Preserve a log that includes `ped creation queued`, callback receipt/refusal and the switch status. The previous cash-binding experiment is inherited unchanged.

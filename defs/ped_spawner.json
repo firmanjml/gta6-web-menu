@@ -11,7 +11,7 @@
    "id": "gta6_ped_spawn",
    "name": "Ped models",
    "type": "pspawn",
-   "category": "Experimental",
+   "category": "Player",
    "description": "Load a selected model, queue a new ped using the recovered creation descriptor, wait for its entity callback, then validate and switch the current player.",
    "hint_en": "Pick a person or animal, then Spawn & become. Use on foot. This creation path is experimental; some models cannot support the player swap.",
    "timeout_ms": 6000,

@@ -79,7 +79,7 @@ Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it tak
 
 ## Experimental menu
 
-The index page's **Experimental** submenu contains **Cash redraw**, **Become a nearby ped**, and **Return to original character**. The user has confirmed nearby-ped switching works on their console. Cash HUD refresh and selected-model creation still need console validation.
+The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash redraw** remains under **Experimental** and its HUD effect still needs confirmation.
 
 Set wallet cash under **Money**, then choose **Experimental → Cash redraw** separately. Setting cash never triggers redraw automatically.
 
@@ -89,11 +89,11 @@ For the ped experiment, unpause, leave vehicles and stand near a person. **Becom
 
 ### Ped Models: spawn and become (experimental)
 
-The separate **Ped Models** entry on the main menu restores the old 610-model catalog. Search by display name, model name or group, select an entry, then press **Spawn & become**. **Return to original character** is available inside this picker and under Experimental. The nearby-ped action remains available separately.
+**Player → Ped Models** contains the existing 610-model catalog. Search by display name, model name or group, select an entry, then press **Spawn & become**. **Return to original character** is available inside this picker and under Player. The nearby-ped action remains available separately.
 
 The old five-slot `CREATE_PED` wrapper call is still removed. This experiment uses the internal asynchronous creation queue recovered from the supplied eboot, captures the created entity through an engine callback and passes that exact entity to the guarded switch already used by the working nearby action. It does not substitute another nearby ped. Model loading has a 6 s limit; creation callbacks have a separate 10 s limit. Only an observed player-pointer change reports success.
 
-Selected-model creation has not been tested on the console. Some models may create successfully but lack the components needed to become the player. A timed-out job can still create a ped later, and a created ped is not deleted if switching is refused. Read the log before retrying. See [the recovered interface, lifetime handling and test coverage](docs/ped-model-creation.md). The earlier crash investigation is preserved in [ped-crash-analysis.md](docs/ped-crash-analysis.md).
+The user has confirmed selected-model spawning works on their console. Some models may create successfully but lack the components needed to become the player. A timed-out job can still create a ped later, and a created ped is not deleted if switching is refused. Read the log before retrying. See [the recovered interface, lifetime handling and test coverage](docs/ped-model-creation.md). The earlier crash investigation is preserved in [ped-crash-analysis.md](docs/ped-crash-analysis.md).
 
 ## Known issues
 

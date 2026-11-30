@@ -105,8 +105,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-pedmodels1');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pedmodels1.')));
+  assert.equal(s.app.version, '0.3.0-exp-pedmodels2');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pedmodels2.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
@@ -381,7 +381,8 @@ test('a second instance on the same port replaces the first (payload sent twice)
 // ---------- experimental switch to an existing nearby ped ----------
 test('experimental actions and the complete ped catalog are available by default', async () => {
   const r = await rig({ experimental: false }); const s = await r.connect();
-  for (const id of ['gta6_cash_redraw', 'gta6_ped_nearby', 'gta6_ped_restore']) assert.equal(s.cards.find((c) => c.id === id).cat, 'Experimental');
+  assert.equal(s.cards.find((c) => c.id === 'gta6_cash_redraw').cat, 'Experimental');
+  for (const id of ['gta6_ped_spawn', 'gta6_ped_nearby', 'gta6_ped_restore']) assert.equal(s.cards.find((c) => c.id === id).cat, 'Player');
   assert.equal(s.cards.find((c) => c.type === 'pspawn').nveh, 610);
   const catalog = await r.get('/api/vehicles');
   assert.equal(catalog.filter((v) => v.card === 'gta6_ped_spawn').length, 610);

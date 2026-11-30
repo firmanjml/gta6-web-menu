@@ -1,6 +1,6 @@
 # Experimental existing-ped switch
 
-This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. This original nearby action does not create models. The subsequent separate **Ped Models** picker uses a raw creation queue and then this same guarded swap; see [ped-model-creation.md](ped-model-creation.md). The user has since confirmed that the nearby swap works on their console.
+This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. This original nearby action does not create models. The subsequent separate **Ped Models** picker uses a raw creation queue and then this same guarded swap; see [ped-model-creation.md](ped-model-creation.md). The user has since confirmed that the nearby swap and selected-model spawning work well on their console. In `0.3.0-exp-pedmodels2`, both ped actions and original-character return are under **Player**; **Experimental** retains cash redraw.
 
 The eboot identity and detailed creation defects are recorded in [ped-crash-analysis.md](ped-crash-analysis.md). The old five-slot CREATE_PED path is disabled even if a caller loads its historical definitions manually.
 
@@ -55,4 +55,4 @@ make test
 make ps5 PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk
 ```
 
-For console testing: save first, start supported story mode, connect, stand on foot near a person, run **Experimental → Become a nearby ped**, inspect the result and Log, then try **Return to original character** while the original still exists. Test cash independently by writing under Money then pressing **Experimental → Cash redraw**. Do not infer HUD behavior from mailbox completion alone.
+For console testing: save first, start supported story mode, connect, stand on foot near a person, run **Player → Become a nearby ped**, inspect the result and Log, then try **Return to original character** while the original still exists. Test cash independently by writing under Money then pressing **Experimental → Cash redraw**. Do not infer HUD behavior from mailbox completion alone.

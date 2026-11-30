@@ -27,7 +27,7 @@ const PED_RESULT = {
   not_picked_up: () => 'The script call did not complete. A queued ped may still appear; check the log.',
   error: () => 'Ped creation or switching failed. Open the log for details.',
 };
-const EXP_NOTE = 'Experimental: these calls are untested and can crash the game. Save first.';
+const PED_NOTE = 'Save before changing character. Use on foot.';
 const PHASE = { preparing: 'Preparing', loading: 'Loading model', spawning: 'Spawning', releasing: 'Releasing the model request' };
 
 const $ = (id) => document.getElementById(id);
@@ -130,11 +130,9 @@ function menuMain() {
     desc: on ? 'Connected to ps5debug and the game.' : 'Load ps5debug, start the game, then connect. Connecting only reads.' });
   const sp = state.cards.find((c) => c.type === 'vspawn');
   if (sp) rows.push({ label: 'Vehicle Spawner', val: `${sp.nveh} ›`, kind: 'sub', run: () => open('spawn:' + sp.id), desc: sp.hint_en });
-  const ps = state.cards.find((c) => c.type === 'pspawn');
-  if (ps) rows.push({ label: 'Ped Models', val: `${ps.nveh} ›`, kind: 'sub', run: () => open('spawn:' + ps.id), desc: ps.hint_en });
   for (const cat of CAT_ORDER) {
-    const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn' && c.type !== 'pspawn').length;
-    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: cat === 'Experimental' ? 'Cash redraw and nearby-ped character switching. Experimental actions can crash the game; save before testing.' : `${cat} options.` });
+    const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
+    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: cat === 'Experimental' ? 'Cash redraw testing. Set cash under Money, then trigger redraw here.' : `${cat} options.` });
   }
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };
@@ -172,7 +170,8 @@ function cardRow(c) {
 }
 
 function menuCat(cat) {
-  return { title: cat, rows: state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn' && c.type !== 'pspawn').map(cardRow) };
+  return { title: cat, rows: state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').map((c) =>
+    c.type === 'pspawn' ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en } : cardRow(c)) };
 }
 
 function menuCard(cid) {
@@ -213,7 +212,7 @@ function menuSpawn(cid) {
   if (restore) rows.push(cardRow(restore));
   const mine = vehicles.filter((v) => v.card === cid && (!q || vehName(v).toLowerCase().includes(q) || v.model.includes(q) || (v.group || '').toLowerCase().includes(q)));
   for (const v of mine) rows.push({ kind: 'veh', label: vehName(v), val: ped ? (v.group || '') : (v.display ? v.model : ''), hash: v.hash, picked: v.hash === getPicked(cid),
-    desc: ped ? `${v.model} · ${EXP_NOTE}` : (c ? c.hint_en : ''),
+    desc: ped ? `${v.model} · ${PED_NOTE}` : (c ? c.hint_en : ''),
     run: () => { setPicked(cid, v.hash); note = null; render(); } });
   if (!mine.length) rows.push({ kind: 'info', label: 'Nothing matches.', val: '' });
   return { title: ped ? 'Ped Models' : 'Vehicle Spawner', rows, spawn: cid };
