@@ -1,0 +1,440 @@
+{
+  "build": "PPSA38500 01.002.001",
+  "source_self_sha256": "421f81aa10f8b58c1999eccb700d62c104790cbde3fe5d72214b06586ba16a6c",
+  "source": "Ghidra registration/dispatch trace plus read-only capture of the 569-row live action table and weapon registries on 2026-11-30",
+  "operation_vtable_image": "0xA32FA80",
+  "resolve_spec_helper_image": "0x1AD8CB0",
+  "coverage": "43 of 99 catalog specs have a verified singleton action; other specs remain unavailable through this adapter. Successful in-game grants are unconfirmed.",
+  "actions": [
+    {
+      "name": "AdB M350",
+      "spec": "D1882243",
+      "action": "50D7BED9",
+      "direct": "00000000",
+      "preset": "636719B7",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Goodwin LMG 6",
+      "spec": "F2FB85F4",
+      "action": "2D58B65E",
+      "direct": "00000000",
+      "preset": "8DCFD363",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Arras Bullhead",
+      "spec": "9C7767FE",
+      "action": "02AE657B",
+      "direct": "00000000",
+      "preset": "85E99ABE",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Deever Tech GLR40",
+      "spec": "7115D13A",
+      "action": "68236E36",
+      "direct": "00000000",
+      "preset": "087C514F",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Hauners H-AT",
+      "spec": "1FEF3CBD",
+      "action": "9EEC382D",
+      "direct": "00000000",
+      "preset": "48F1A820",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Hillinger Boomer",
+      "spec": "9A605B86",
+      "action": "070D745D",
+      "direct": "00000000",
+      "preset": "E079F2A8",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Aluminum Bat",
+      "spec": "A856495A",
+      "action": "9E6A8EA1",
+      "direct": "00000000",
+      "preset": "7D7878F5",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Baseball Bat",
+      "spec": "29E48687",
+      "action": "FE31EC53",
+      "direct": "00000000",
+      "preset": "FE3A3574",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Brass Knuckles",
+      "spec": "E9578D10",
+      "action": "FC2A7F7C",
+      "direct": "00000000",
+      "preset": "AD58B854",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Claw Hammer (Melee Hammerlady 01)",
+      "spec": "3BB4EDF6",
+      "action": "72ADED29",
+      "direct": "00000000",
+      "preset": "5CEA4D5D",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Machete",
+      "spec": "ED6E6008",
+      "action": "859497C4",
+      "direct": "00000000",
+      "preset": "75828886",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 1
+    },
+    {
+      "name": "Pipe Wrench (Melee Wrench 01B)",
+      "spec": "2ADA4BA0",
+      "action": "B04DCB17",
+      "direct": "00000000",
+      "preset": "7D0B36DD",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Pool Cue",
+      "spec": "25DCBACC",
+      "action": "33AE1FEE",
+      "direct": "00000000",
+      "preset": "523C8DC6",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 1
+    },
+    {
+      "name": "Duke 1922",
+      "spec": "63701876",
+      "action": "99FA5782",
+      "direct": "00000000",
+      "preset": "B08861F8",
+      "kit": "00000000",
+      "quantity": 150,
+      "flags": 0
+    },
+    {
+      "name": "Girardi ES9",
+      "spec": "362C337E",
+      "action": "6B1FA28F",
+      "direct": "362C337E",
+      "preset": "00000000",
+      "kit": "00000000",
+      "quantity": 72,
+      "flags": 0
+    },
+    {
+      "name": "Klose K17",
+      "spec": "5875B5DC",
+      "action": "930E2566",
+      "direct": "00000000",
+      "preset": "25DF60B3",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Klose K17 MCD",
+      "spec": "58A6DAA2",
+      "action": "47416972",
+      "direct": "00000000",
+      "preset": "8CBD9970",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Pistol",
+      "spec": "7F0243FE",
+      "action": "03C214A7",
+      "direct": "00000000",
+      "preset": "20751C7C",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Schlamm DRX",
+      "spec": "9FCAD864",
+      "action": "4260D27F",
+      "direct": "00000000",
+      "preset": "B22ACD33",
+      "kit": "00000000",
+      "quantity": 150,
+      "flags": 0
+    },
+    {
+      "name": "Scorpio Nipper .38",
+      "spec": "A0F6D6A7",
+      "action": "0C821907",
+      "direct": "00000000",
+      "preset": "E30A67B1",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Duke Mustang .357",
+      "spec": "63900E61",
+      "action": "E21D43A9",
+      "direct": "00000000",
+      "preset": "D670EBE5",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Hawk & Little .38",
+      "spec": "B0942FB7",
+      "action": "0AE91F20",
+      "direct": "00000000",
+      "preset": "064F916A",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Wortham WCR1",
+      "spec": "40C2BFB8",
+      "action": "B2531992",
+      "direct": "00000000",
+      "preset": "E8151CE1",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "AdB FRA",
+      "spec": "D20C3144",
+      "action": "0E84ADD1",
+      "direct": "00000000",
+      "preset": "A010C03D",
+      "kit": "00000000",
+      "quantity": 150,
+      "flags": 0
+    },
+    {
+      "name": "Assault Rifle",
+      "spec": "A13BCF8E",
+      "action": "C0F8999A",
+      "direct": "00000000",
+      "preset": "C0D07DE1",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Duke 556",
+      "spec": "298D4E30",
+      "action": "0A7C9E5E",
+      "direct": "00000000",
+      "preset": "AA958158",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Hillinger Heathen",
+      "spec": "1CDD313E",
+      "action": "7C09CFAC",
+      "direct": "00000000",
+      "preset": "11CF7204",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Kozlov Hind",
+      "spec": "01B42DD9",
+      "action": "2849D150",
+      "direct": "00000000",
+      "preset": "9E22DE33",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Kozlov KZ-59",
+      "spec": "5DD5E66D",
+      "action": "4C1E1D84",
+      "direct": "00000000",
+      "preset": "00000000",
+      "kit": "59C77102",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "BZI Vatra",
+      "spec": "5EA6E528",
+      "action": "60363ED1",
+      "direct": "00000000",
+      "preset": "57EFDA88",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Deever Tech DSG",
+      "spec": "3B209582",
+      "action": "3089A90E",
+      "direct": "00000000",
+      "preset": "B457DDEC",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Schlamm DW-9",
+      "spec": "42A2194A",
+      "action": "3CD505E6",
+      "direct": "00000000",
+      "preset": "E01E842B",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 1
+    },
+    {
+      "name": "Vom Feuer VF5",
+      "spec": "9B877501",
+      "action": "33268E11",
+      "direct": "00000000",
+      "preset": "10A512DC",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 0
+    },
+    {
+      "name": "Vom Feuer VF5C",
+      "spec": "EDDA1BF8",
+      "action": "6498B272",
+      "direct": "00000000",
+      "preset": "00000000",
+      "kit": "F4892239",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Wortham W-10",
+      "spec": "241C85A2",
+      "action": "2B94F5A2",
+      "direct": "00000000",
+      "preset": "4EBE7E7E",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Zhang Wu Type 9",
+      "spec": "817F229B",
+      "action": "1B765368",
+      "direct": "00000000",
+      "preset": "F9A2C014",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Fortune & Son Gorse 425",
+      "spec": "73C0E6BD",
+      "action": "DD139296",
+      "direct": "00000000",
+      "preset": "DE2EDBBD",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Fortune & Son Moreland 850",
+      "spec": "F238661C",
+      "action": "2C1A75E0",
+      "direct": "00000000",
+      "preset": "097F53AD",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Girardi Super400",
+      "spec": "A4C51AAE",
+      "action": "115BFFA1",
+      "direct": "00000000",
+      "preset": "175C84CA",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Kozlov KVGA-12",
+      "spec": "62315124",
+      "action": "7C4F2DDB",
+      "direct": "00000000",
+      "preset": "9A59E679",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Mason & Keen Longshot",
+      "spec": "6EE185AC",
+      "action": "3A813518",
+      "direct": "00000000",
+      "preset": "3E1D1CF3",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 4
+    },
+    {
+      "name": "Shotgun",
+      "spec": "E33BF980",
+      "action": "301C9F50",
+      "direct": "00000000",
+      "preset": "66E5CBB0",
+      "kit": "00000000",
+      "quantity": 0,
+      "flags": 5
+    },
+    {
+      "name": "Coil Shocker",
+      "spec": "F591E1D5",
+      "action": "8B7CEBCA",
+      "direct": "00000000",
+      "preset": "A8DD9075",
+      "kit": "00000000",
+      "quantity": 3,
+      "flags": 0
+    }
+  ]
+}

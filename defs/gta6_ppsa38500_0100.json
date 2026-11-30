@@ -53,7 +53,7 @@
    "name_ar": "الكاش",
    "item": "96F2DE61",
    "default": 20000,
-   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Use Money > Cash redraw separately to test a HUD refresh.",
+   "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
    "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
@@ -73,7 +73,7 @@
    "name_ar": "المخزن",
    "item": "A1768710",
    "default": 20000,
-   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. Use Money > Cash redraw separately to test a HUD refresh.",
+   "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
    "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
@@ -90,7 +90,7 @@
   },
   {
    "id": "gta6_cash_redraw",
-   "name": "Cash redraw",
+   "name": "Cash Update Hud (Experimental)",
    "name_ar": "تحديث الكاش التجريبي",
    "type": "ncall",
    "category": "Money",
@@ -1069,7 +1069,7 @@
   "total": "1ADDA40",
   "amount": "1ADDB30",
   "emit": "3BA9540",
-  "note": "Money > Cash redraw: Run uses the bounded synchronous binding stub at 8F69400, gathering balances and invoking normal live-listener property setters under the native lock. Event only uses the previous notification stub at 8F69A00. Neither confirms visible HUD redraw."
+  "note": "Money > Cash Update Hud (Experimental): Run uses the bounded synchronous binding stub at 8F69400, gathering balances and invoking normal live-listener property setters under the native lock. Event only uses the previous notification stub at 8F69A00. Neither confirms visible HUD redraw."
  },
  "nativehook": {
   "got": "A3EA780",

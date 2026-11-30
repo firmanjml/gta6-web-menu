@@ -1,5 +1,5 @@
 {
- "_about": "All 99 named WEAPONSPEC entries from the pinned native DB, including named short/burst/arcade variants, throwables and tools. The 26 prior inventory aliases are preserved. Other entries use exact reference IDs, never guessed inventory names; every action requires a matching nonempty live give-table row. Duplicate source rows are collapsed; unnamed animal attack specs, customization kits, presets, recipes and a loadout record are not separate weapon types. See docs/weapon-menu.md.",
+ "_about": "99 named weapon specs. Each request selects its source spec; the adapter resolves only a verified single-operation grant action for that spec. 43 standalone mappings are currently verified; other choices fail without game writes. Inventory aliases are retained as search/provenance fields, not grant-action IDs. See docs/weapon-menu.md.",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "mods": [
@@ -9,7 +9,7 @@
    "type": "ncall",
    "category": "Weapons",
    "description": "Weapon inventory grant requests.",
-   "hint_en": "Choose a weapon to request it once. Only entries in the live grant table can run. Check the weapon wheel after Request accepted.",
+   "hint_en": "Choose a weapon to request it once. 43 choices have verified standalone actions; others report unavailable. Check the weapon wheel after Request accepted.",
    "read": "action",
    "searchable": true,
    "options": [
@@ -129,7 +129,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2676426514
+       "value": 702842503
       }
      ]
     },
@@ -144,7 +144,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1122389608
+       "value": 809720045
       }
      ]
     },
@@ -159,7 +159,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2719599627
+       "value": 3914829072
       }
      ]
     },
@@ -204,7 +204,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 3999617846
+       "value": 4120878359
       }
      ]
     },
@@ -354,7 +354,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 3676417164
+       "value": 1805201134
       }
      ]
     },
@@ -369,7 +369,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 680856689
+       "value": 3983433736
       }
      ]
     },
@@ -444,7 +444,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 623551276
+       "value": 635222732
       }
      ]
     },
@@ -474,7 +474,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 3853072915
+       "value": 41808131
       }
      ]
     },
@@ -594,7 +594,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1660790551
+       "value": 1668290678
       }
      ]
     },
@@ -639,7 +639,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 3587983461
+       "value": 908866430
       }
      ]
     },
@@ -654,7 +654,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1666661626
+       "value": 1484109276
       }
      ]
     },
@@ -699,7 +699,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 549381391
+       "value": 2680871012
       }
      ]
     },
@@ -714,7 +714,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2157089957
+       "value": 2700531367
       }
      ]
     },
@@ -834,7 +834,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2427835468
+       "value": 697126448
       }
      ]
     },
@@ -849,7 +849,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2880092452
+       "value": 3867534127
       }
      ]
     },
@@ -879,7 +879,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 651035779
+       "value": 2898214529
       }
      ]
     },
@@ -954,7 +954,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 3664683485
+       "value": 1997016894
       }
      ]
     },
@@ -969,7 +969,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 519132523
+       "value": 1452586006
       }
      ]
     },
@@ -1119,7 +1119,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 610864042
+       "value": 4063782428
       }
      ]
     },
@@ -1134,7 +1134,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1838922096
+       "value": 775952284
       }
      ]
     },
@@ -1209,7 +1209,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2003897406
+       "value": 1860273580
       }
      ]
     },
@@ -1254,7 +1254,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1026252373
+       "value": 981421537
       }
      ]
     },
@@ -1299,7 +1299,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 1746597102
+       "value": 797067607
       }
      ]
     },
@@ -1314,7 +1314,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 2019259817
+       "value": 329833593
       }
      ]
     },
@@ -1329,7 +1329,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 4268518515
+       "value": 1034958691
       }
      ]
     },
@@ -1374,7 +1374,7 @@
      "steps": [
       {
        "special": "weapon_give",
-       "value": 949621702
+       "value": 488549307
       }
      ]
     },

@@ -60,37 +60,40 @@ test('weapon menu: 99 searchable choices; one selected item request runs on scri
   const pad = r.mock.u64(A.got), scratch = Buffer.from('ab'.repeat(48), 'hex');
   r.mock.write(A.mailbox + 0x90n, scratch);
   await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}&value=999999999`); const done = await r.idle();
-  assert.deepEqual(r.mock.calls, [{ fn: 'GiveWeaponItem', item: 0xd5dc4865, tag: 0x066532dd, thread: 'script' }]);
+  assert.deepEqual(r.mock.calls, [{ fn: 'GiveWeaponItem', item: 0x6b1fa28f, spec: 0x362c337e, tag: 0x066532dd, thread: 'script' }]);
   assert.equal(done.cards.find((c) => c.id === card.id).text, 'Request accepted');
   assert.ok(done.log.some((l) => /Possession\/equipping is not verified/.test(l.t)));
+  assert.ok(done.log.some((l) => /inventory C0000003: local transaction route/.test(l.t)));
   assert.ok(r.mock.read(A.mailbox + 0x90n, 48).equals(scratch)); assert.equal(r.mock.u64(A.got), pad);
   assert.equal((await r.post('/api/apply?id=gta6_give_weapon&opt=999')).status, 400);
   assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
-test('weapon menu: full catalog submits Sticky Bomb, launcher and SMG exact reference IDs only after table match', async () => {
+test('weapon menu: selected heavy weapons, launcher and SMG use verified action keys instead of spec hashes', async () => {
   const r = await rig(); const initial = await r.connect();
   const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
-  for (const [name, hash] of [['Sticky Bomb', 0x25eae03c], ['Hauners H-AT', 0x1fef3cbd], ['Vom Feuer VF5', 0x9b877501]]) {
+  for (const [name, spec, action] of [['Hillinger Boomer', 0x9a605b86, 0x070d745d], ['Aluminum Bat', 0xa856495a, 0x9e6a8ea1], ['AdB M350', 0xd1882243, 0x50d7bed9], ['Goodwin LMG 6', 0xf2fb85f4, 0x2d58b65e], ['Hauners H-AT', 0x1fef3cbd, 0x9eec382d], ['Vom Feuer VF5', 0x9b877501, 0x33268e11]]) {
     const option = card.opts.find((o) => o.name === name); assert.ok(option, name);
     await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}`); const done = await r.idle();
-    assert.equal(r.mock.calls.at(-1).item, hash);
+    assert.equal(r.mock.calls.at(-1).item, action); assert.equal(r.mock.calls.at(-1).spec, spec);
     assert.equal(done.cards.find((c) => c.id === card.id).text, 'Request accepted');
   }
-  assert.equal(r.mock.calls.length, 3); assert.deepEqual(r.mock.errors, []); await r.stop();
+  assert.equal(r.mock.calls.length, 6); assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
-test('weapon menu: a listed Sticky Bomb without a live grant-table entry makes no writes or game calls', async () => {
-  const r = await rig({ weaponMissingItemHash: 0x25eae03c }); const initial = await r.connect();
+test('weapon menu: unsupported throwables and a missing standalone action make no writes or game calls', async () => {
+  const r = await rig({ weaponMissingItemHash: 0xd1882243 }); const initial = await r.connect();
   const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
-  const option = card.opts.find((o) => o.name === 'Sticky Bomb');
-  await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}`); const done = await r.idle();
-  assert.equal(done.cards.find((c) => c.id === card.id).text, 'Weapon not in give table');
+  for (const name of ['Sticky Bomb', 'Molotov', 'Frag Grenade', 'AdB M350']) {
+    const option = card.opts.find((o) => o.name === name);
+    await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}`); const done = await r.idle();
+    assert.match(done.cards.find((c) => c.id === card.id).text, name === 'AdB M350' ? /Standalone grant not in table/ : /No standalone grant available/);
+  }
   assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []); await r.stop();
 });
 
 test('weapon menu: wrong helper, occupied code, missing table or player refuse before writes', async () => {
-  for (const flag of ['weaponWrongSignature', 'weaponCaveUsed', 'weaponMissingTable', 'weaponUnknownItem', 'noPlayer', 'wrongBuild']) {
+  for (const flag of ['weaponWrongSignature', 'weaponCaveUsed', 'weaponMissingTable', 'weaponUnknownItem', 'weaponBundleRow', 'weaponConditionalAction', 'weaponChangedAction', 'noPlayer', 'wrongBuild']) {
     const r = await rig({ [flag]: true }); await r.connect();
     await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
     assert.equal(r.mock.writes, 0, flag); assert.deepEqual(r.mock.calls, []);
@@ -98,8 +101,20 @@ test('weapon menu: wrong helper, occupied code, missing table or player refuse b
   }
 });
 
+test('weapon menu: u16 table count ignores the next word; empty and oversized tables make no writes', async () => {
+  for (const [count, expected] of [[43, 'Request accepted'], [0, 'Item table unavailable'], [8193, 'Item table unavailable']]) {
+    const r = await rig({ weaponTableCount: count }); await r.connect();
+    await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
+    assert.equal(s.cards.find((c) => c.id === 'gta6_give_weapon').text, expected);
+    assert.ok(s.log.some((l) => l.t.includes(`count(u16) ${count}, reads table=0 count=0`)));
+    assert.equal(r.mock.calls.length, count === 43 ? 1 : 0);
+    if (count !== 43) assert.equal(r.mock.writes, 0);
+    assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
 test('weapon menu: unavailable inventory and game rejection never show accepted', async () => {
-  for (const [flag, text] of [['weaponMissingInventory', 'No character inventory'], ['weaponNotReady', 'Inventory not ready'], ['weaponReject', 'Game rejected request']]) {
+  for (const [flag, text] of [['weaponMissingInventory', 'No character inventory'], ['weaponInvalidInventory', 'Inventory identity invalid'], ['weaponNotReady', 'Inventory not ready'], ['weaponReject', 'Game rejected request'], ['weaponWrongTarget', 'Grant target not verified']]) {
     const r = await rig({ [flag]: true }); await r.connect();
     await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
     assert.equal(s.cards.find((c) => c.id === 'gta6_give_weapon').text, text);
@@ -115,6 +130,38 @@ test('weapon menu: script timeout stays unconfirmed; retry submits only once', a
   assert.ok(s.log.some((l) => /Request unconfirmed/.test(l.t))); assert.deepEqual(r.mock.calls, []);
   r.mock.scriptsRunning = true; await r.post('/api/apply?id=gta6_give_weapon&opt=0'); await r.idle();
   assert.equal(r.mock.calls.length, 1); assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('six stars: raise the 17010 point ceiling to the real sixth threshold and verify engine readback', async () => {
+  const r = await rig(); await r.connect(); const pad = r.mock.u64(A.got);
+  const scratch = Buffer.from('cd'.repeat(48), 'hex'); r.mock.write(A.mailbox + 0x90n, scratch);
+  await r.post('/api/apply?id=gta6_wanted&opt=6'); const state = await r.idle();
+  assert.deepEqual(names(r.mock), ['SetWantedPointCeiling', 'SetPlayerWanted']);
+  assert.equal(r.mock.calls[0].points, 17011); assert.equal(r.mock.calls[0].thread, 'script');
+  assert.equal(r.mock.wantedStars, 6); assert.equal(r.mock.wantedPoints, 17011);
+  assert.ok(state.log.some((entry) => /six stars verified: 6 stars, 17011 points/.test(entry.t)));
+  assert.ok(r.mock.read(A.mailbox + 0x90n, 48).equals(scratch)); assert.equal(r.mock.u64(A.got), pad);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('six stars: wrong helper, occupied cave and missing player refuse before writes', async () => {
+  for (const flag of ['wantedSixWrongSignature', 'wantedSixCaveUsed', 'noPlayer']) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_wanted&opt=6'); const state = await r.idle();
+    assert.equal(r.mock.writes, 0, flag); assert.deepEqual(r.mock.calls, []);
+    assert.ok(state.log.some((entry) => /Failed/.test(entry.t)), flag); await r.stop();
+  }
+});
+
+test('six stars: changed thresholds, rejected ceiling, clamped level and paused scripts never report verified', async () => {
+  for (const flag of ['wantedSixBadThreshold', 'wantedSixCapRejected', 'wantedSixStuck', 'paused']) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    if (flag === 'paused') r.mock.scriptsRunning = false;
+    await r.post('/api/apply?id=gta6_wanted&opt=6'); const state = await r.idle();
+    assert.ok(state.log.some((entry) => /Failed/.test(entry.t)), flag);
+    assert.ok(!state.log.some((entry) => /six stars verified/.test(entry.t)), flag);
+    assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
 });
 
 test('wanted None: clear stored search records even when stars were already zero; keep streaming scratch intact', async () => {
@@ -182,7 +229,7 @@ test('wanted None: script timeout does not claim success or clear records; retry
 test('manual cash redraw: discoverable Money action, script thread only, repeatable without changing quantities', async () => {
   const r = await rig(); const s = await r.connect();
   const card = s.cards.find((c) => c.id === 'gta6_cash_redraw');
-  assert.equal(card.name, 'Cash redraw'); assert.equal(card.cat, 'Money');
+  assert.equal(card.name, 'Cash Update Hud (Experimental)'); assert.equal(card.cat, 'Money');
   assert.equal(card.opts.length, 2); assert.equal(card.opts[0].name, 'Run');
   assert.equal(card.opts[1].name, 'Event only'); assert.ok(!card.input);
   assert.ok(!names(r.mock).includes('CashRedraw'), 'connecting must not redraw');
@@ -233,8 +280,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-weapons2');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-weapons2.')));
+  assert.equal(s.app.version, '0.3.1');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.1.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
@@ -445,7 +492,8 @@ test('Live Mods cards still work through the ported engine', async () => {
   assert.equal(wc.opts.length, 7); assert.equal(wc.opts[6].name, '★★★★★★');
   r.mock.calls.length = 0;
   assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=6')).status, 200); await r.idle();
-  assert.deepEqual(r.mock.calls.find((c) => c.addr === 0x400000n + 0x6BB9F60n).args.slice(0, 3), [0x60005n, 0n, 6n]);
+  assert.deepEqual(names(r.mock), ['SetWantedPointCeiling', 'SetPlayerWanted']);
+  assert.equal(r.mock.wantedStars, 6);
   // None now runs ordinary wanted-zero, full record reset and observer reset on the script entry.
   r.mock.calls.length = 0;
   assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=0')).status, 200); await r.idle();

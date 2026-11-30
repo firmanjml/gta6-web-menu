@@ -79,9 +79,9 @@ Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it tak
 
 ## Player actions and cash redraw
 
-The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash redraw** is under **Money**; its HUD effect still needs confirmation.
+The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash Update Hud (Experimental)** is under **Money**; its HUD effect still needs confirmation.
 
-Set wallet cash under **Money**, then choose **Money → Cash redraw** separately. Setting cash never triggers redraw automatically.
+Set wallet cash under **Money**, then choose **Money → Cash Update Hud (Experimental)** separately. Setting cash never triggers redraw automatically.
 
 For nearby switching, unpause, leave vehicles and stand near a person. **Become a nearby ped** tries the nearest eight live ped candidates within 30 m. It checks helper entry signatures against the supplied eboot, pool generation and character components, constructs a real 16-byte reference and calls the switch on the script thread with flags `0 0 0`. It confirms success by reading the actual player pointer. Unsupported candidates are refused. No new model is spawned.
 
@@ -97,14 +97,16 @@ The user has confirmed selected-model spawning works on their console. Some mode
 
 ## Weapons
 
-Open **Weapons → Give weapon**, search by name, item identifier or group, and tap a weapon to submit one grant request. The 99 named reference specs include Sticky Bomb, other throwables, launchers, heavy weapons, SMGs, pistols, revolvers, rifles, shotguns, melee weapons and tools. The 26 existing inventory aliases are preserved; the other 73 choices use exact reference spec IDs whose grantability is unconfirmed. Every choice requires a matching nonempty live give-table entry. The menu reports **Request accepted**, **Inventory not ready**, or the rejection reason. An accepted transaction does not confirm possession or equipping; check the weapon wheel. This inventory path may refuse offline grants. See [weapon interfaces and testing limits](docs/weapon-menu.md).
+Open **Weapons → Give weapon**, search by name, item identifier or group, and tap a weapon to submit one request. The menu retains 99 named weapon specs. **43 have verified standalone grant-action mappings** in `0.3.0-weapons5`; the other 56 report **No standalone grant available** before game writes. This includes Molotov, Frag Grenade and Sticky Bomb: a multi-weapon bundle is not used to grant one selected weapon.
+
+The Ghidra recheck and live capture found that the 569-row give table contains action IDs, which differ from both weapon specs and inventory aliases. The adapter uses verified action keys and rechecks the effective weapon target on the script thread. `weapons5` corrects the route that rejected the captured story inventory `C0000003`: it verifies inventory registration, then calls the engine's allocation, weapon operation and submission helpers. The user confirmed weapon granting works after restarting the game. **Request accepted** reports a queued inventory transaction; check the weapon wheel for each selected weapon. See [recovered interfaces, mappings and console retest](docs/weapon-menu.md).
 
 [Weapon menu phone preview — simulated console](docs/menu-weapons.png).
 
 ## Known issues
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
-- **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
+- **6 stars:** v0.3.1 fixes the active point ceiling of 17,010, which was below the sixth-star threshold of 17,011. The action reads the current thresholds, calls the engine's point-ceiling setter and wanted setter, then verifies six stars and sufficient points through readback. It preserves the configured default and larger active caps. Engine resets or mission overrides may later change the active cap. See [six-star evidence and verification](docs/wanted-six.md).
 - **Wanted level → None and appearance recognition:** Ghidra tracing confirms that ordinary zero already clears local appearance snapshots; the additional observer cleanup deletes tracked recognition associations. The guarded source experiment now checks the engine's association lookup, six local profile flags, three witness-report banks, and zero stars/points. The visible “Appearance seen” behavior still needs console testing; the testing ELF includes this reset. See [the evidence and test limits](docs/wanted-clear-analysis.md).
 
 ## Options from Live Mods
@@ -115,7 +117,7 @@ Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of fie
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
-Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Money → Cash redraw → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
+Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Money → Cash Update Hud (Experimental) → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
 
 ## Notes
 

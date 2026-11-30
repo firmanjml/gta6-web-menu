@@ -36,6 +36,7 @@ void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static int cash_redraw(Mod *m, uint32_t pid, int bindings);
 static int wanted_clear(Mod *m, uint32_t pid);
+static int wanted_six(Mod *m, uint32_t pid);
 static int weapon_give(Mod *m, uint32_t pid, uint32_t item);
 static int ped_switch(Mod *m, uint32_t pid, int restore);
 static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected);
@@ -493,6 +494,10 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
         }
         if (st->special && !strcmp(st->special, "wanted_clear")) {
             if (wanted_clear(m, pid) != 0) return -1;
+            continue;
+        }
+        if (st->special && !strcmp(st->special, "wanted_six")) {
+            if (wanted_six(m, pid) != 0) return -1;
             continue;
         }
         if (st->special && (!strcmp(st->special, "cash_redraw") || !strcmp(st->special, "cash_bindings"))) {
@@ -1262,6 +1267,68 @@ done:
 #include "wanted_clear.h"
 #include "wanted_clear_signatures.h"
 #include "stub_wanted_clear.h"
+#include "wanted_six.h"
+#include "wanted_six_signatures.h"
+#include "stub_wanted_six.h"
+
+static int wanted_six(Mod *m, uint32_t pid) {
+    Pack *p=m->pack;
+    if (p->verified!=1 || !p->has_nh || !p->nh_shook || !p->nh_scave) return -1;
+    unsigned char signature[24];
+    for (unsigned index=0; index<sizeof wanted_six_signatures/sizeof wanted_six_signatures[0]; index++) {
+        if (rpc_read(pid,p->base+wanted_six_signatures[index].off,signature,sizeof signature) ||
+            memcmp(signature,wanted_six_signatures[index].bytes,sizeof signature)) {
+            mods_log("  x six stars: helper signature mismatch"); return -1;
+        }
+    }
+    uint64_t player=0,cave=p->base+WS_CAVE;
+    if (rpc_read(pid,p->base+WS_PLAYER,&player,8) || !player) {
+        mods_log("  x six stars: no player in story mode"); return -1;
+    }
+    if (sizeof wanted_six_code>WS_LIMIT-WS_CAVE ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->nh_cave,NC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->nh_scave,SC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+PED_CAVE,sizeof ped_switch_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+PC_CAVE,sizeof ped_create_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+WC_CAVE,sizeof wanted_clear_code) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+0x8F6A180,0x480) ||
+        ranges_overlap(cave,sizeof wanted_six_code,p->base+CASH_BINDINGS_CAVE,sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave,sizeof wanted_six_code,
+            p->base+parse_hex_u64(json_str(p->cash_refresh,"cave","0")),sizeof cash_refresh_code))) return -1;
+    for (int index=0; index<g_nmods; index++) {
+        Mod *other=&g_mods[index];
+        if (other->pack==p && other->type==MT_VSPAWN &&
+            (ranges_overlap(cave,sizeof wanted_six_code,other->vs_thunk,VS_THUNK_LEN) ||
+             (other->pl_batch && ranges_overlap(cave,sizeof wanted_six_code,other->pl_batch,sizeof vs_batch_code)))) return -1;
+    }
+    uint64_t args[2]={p->base,player},out[8]={0};
+    if (vs_ensure_code(pid,cave,wanted_six_code,sizeof wanted_six_code,"six-star stub") ||
+        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,2,8,out,5,1)) {
+        snprintf(m->rtext,sizeof m->rtext,"Six stars unconfirmed");
+        mods_log("  x six stars: script call unconfirmed"); return -1;
+    }
+    mods_log("  six stars: status %llu, threshold %llu, point ceiling %llu, max level %llu",
+        (unsigned long long)out[0],(unsigned long long)out[1],(unsigned long long)out[2],(unsigned long long)out[7]);
+    if (out[0]!=WS_SUBMITTED || !out[1] || out[2]<out[1] || out[7]<6 || out[5]!=player || !out[6]) {
+        snprintf(m->rtext,sizeof m->rtext,"Six stars not verified"); return -1;
+    }
+    DWORD started=GetTickCount();
+    do {
+        uint64_t actual=0,owner=0; uint32_t wanted[2]={0},cap=0;
+        if (rpc_read(pid,p->base+WS_PLAYER,&actual,8) || actual!=player ||
+            rpc_read(pid,out[6]+8,&owner,8) || (owner&~15ULL)!=player ||
+            rpc_read(pid,out[6]+0x5ef8,wanted,sizeof wanted) ||
+            rpc_read(pid,p->base+WS_ACTIVE_CAP,&cap,4)) break;
+        if (wanted[1]==6 && wanted[0]>=out[1] && cap>=out[1]) {
+            snprintf(m->rtext,sizeof m->rtext,"6 stars verified"); m->status=ST_ON;
+            mods_log("  six stars verified: %u stars, %u points; point ceiling %u",wanted[1],wanted[0],cap);
+            return 0;
+        }
+        Sleep(25);
+    } while (GetTickCount()-started<2000);
+    snprintf(m->rtext,sizeof m->rtext,"Six stars unconfirmed");
+    mods_log("  x six stars: engine did not reach six stars within readback window"); return -1;
+}
 
 static int wanted_clear(Mod *m, uint32_t pid) {
     Pack *p = m->pack;
@@ -1357,6 +1424,7 @@ static int wanted_clear(Mod *m, uint32_t pid) {
 }
 
 #include "weapon_give.h"
+#include "weapon_grants.h"
 #include "weapon_give_signatures.h"
 #include "stub_weapon_give.h"
 
@@ -1369,6 +1437,13 @@ static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
     Pack *p=m->pack;
     if (p->verified!=1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
         return weapon_result(m,"Build not verified",0);
+    const WeaponGrant *grant=NULL;
+    for (unsigned i=0; i<sizeof weapon_grants/sizeof weapon_grants[0]; i++)
+        if (weapon_grants[i].spec==item) { grant=&weapon_grants[i]; break; }
+    if (!grant) {
+        mods_log("  weapon spec %08X: no verified standalone grant action",item);
+        return weapon_result(m,"No standalone grant available",0);
+    }
     unsigned char sig[24],ent[0xa0]; uint64_t player=0; uint32_t id=0;
     for (unsigned i=0; i<sizeof weapon_give_signatures/sizeof weapon_give_signatures[0]; i++)
         if (rpc_read(pid,p->base+weapon_give_signatures[i].off,sig,24) || memcmp(sig,weapon_give_signatures[i].bytes,24))
@@ -1378,20 +1453,34 @@ static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
     memcpy(&id,ent+0x9c,4);
     if (ent[0x30]!=3 || (id&0x3e0000)!=0x60000 || (id&0x1ffff)==0x1ffff)
         return weapon_result(m,"Invalid player identity",0);
-    uint64_t table=0; uint32_t count=0,lo=0,hi;
-    if (rpc_read(pid,p->base+WG_TABLE,&table,8) || !table || rpc_read(pid,p->base+WG_COUNT,&count,4) || !count || count>8192)
+    /* Engine MOVZX at 0x1ADC3A1/0x1ADC811 reads only a 16-bit count.
+     * The next word belongs to other table metadata, not this count. */
+    uint64_t table=0; uint16_t count=0; uint32_t lo=0,hi;
+    int table_rc=rpc_read(pid,p->base+WG_TABLE,&table,8);
+    int count_rc=rpc_read(pid,p->base+WG_COUNT,&count,sizeof count);
+    mods_log("  weapon item %08X: give table %s, count(u16) %u, reads table=%d count=%d",item,
+        table ? "present" : "missing",(unsigned)count,table_rc,count_rc);
+    if (table_rc || !table || count_rc || !count || count>8192)
         return weapon_result(m,"Item table unavailable",0);
     hi=count;
     while (lo<hi) {
         uint32_t mid=lo+(hi-lo)/2,key=0;
         if (rpc_read(pid,table+(uint64_t)mid*24,&key,4)) return weapon_result(m,"Item table unreadable",0);
-        if (key<item) lo=mid+1; else hi=mid;
+        if (key<grant->action) lo=mid+1; else hi=mid;
     }
     unsigned char row[24]; uint32_t key=0; uint64_t entries=0; uint16_t nentries=0;
-    if (lo>=count) return weapon_result(m,"Weapon not in give table",0);
+    if (lo>=count) return weapon_result(m,"Standalone grant not in table",0);
     if (rpc_read(pid,table+(uint64_t)lo*24,row,sizeof row)) return weapon_result(m,"Item table unreadable",0);
     memcpy(&key,row,4); memcpy(&entries,row+8,8); memcpy(&nentries,row+16,2);
-    if (key!=item || !entries || !nentries) return weapon_result(m,"Weapon not in give table",0);
+    if (key!=grant->action || !entries || nentries!=1) return weapon_result(m,"Standalone grant not in table",0);
+    uint64_t operation=0,vt=0,predicate=0; unsigned char op[48]; uint32_t fields[4];
+    if (rpc_read(pid,entries,&operation,8) || !operation || rpc_read(pid,operation,op,sizeof op))
+        return weapon_result(m,"Grant action unreadable",0);
+    memcpy(&vt,op,8); memcpy(&predicate,op+16,8); memcpy(fields,op+24,sizeof fields);
+    if (vt!=p->base+WG_ADD_VTABLE || predicate || fields[0]!=grant->direct || fields[1]!=grant->preset ||
+        fields[2]!=grant->kit || fields[3]!=grant->quantity || op[40]!=grant->flags)
+        return weapon_result(m,"Grant action changed",0);
+    mods_log("  weapon spec %08X: standalone grant %08X",item,grant->action);
     uint64_t cave=p->base+WG_CAVE;
     if (sizeof weapon_give_code>WG_LIMIT-WG_CAVE ||
         ranges_overlap(cave,sizeof weapon_give_code,p->nh_cave,NC_CAVE_LEN) ||
@@ -1410,13 +1499,16 @@ static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
              (s->pl_batch && ranges_overlap(cave,sizeof weapon_give_code,s->pl_batch,sizeof vs_batch_code))))
             return weapon_result(m,"Weapon stub overlap",0);
     }
-    uint64_t args[3]={p->base,player,item},out[6]={0},actual=0;
+    uint64_t args[8]={p->base,player,item,grant->action,operation,
+        grant->direct|((uint64_t)grant->preset<<32),grant->kit|((uint64_t)grant->quantity<<32),grant->flags};
+    uint64_t out[7]={0},actual=0;
     snprintf(m->rtext,sizeof m->rtext,"Requesting...");
     if (vs_ensure_code(pid,cave,weapon_give_code,sizeof weapon_give_code,"weapon grant stub") ||
-        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,3,6,out,5,1))
+        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,8,7,out,5,1))
         return weapon_result(m,"Request unconfirmed; see log",0);
     mods_log("  weapon item %08X: status %llu, transaction %08X, failure sentinel %08X",item,
         (unsigned long long)out[0],(unsigned)(uint32_t)out[2],(unsigned)(uint32_t)out[3]);
+    mods_log("  weapon inventory %08X: local transaction route",(unsigned)(uint32_t)out[6]);
     if (out[0]==WG_ACCEPTED && out[1]==item && out[2]!=out[3] && out[4]==player && out[5] &&
         !rpc_read(pid,p->base+WG_PLAYER,&actual,8) && actual==player) {
         mods_log("  inventory request accepted; check the weapon wheel. Possession/equipping is not verified.");
@@ -1425,7 +1517,8 @@ static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
     const char *reason=out[0]==WG_NO_INVENTORY ? "No character inventory" :
         out[0]==WG_INVALID_INVENTORY ? "Inventory identity invalid" :
         out[0]==WG_NOT_READY ? "Inventory not ready" :
-        out[0]==WG_UNKNOWN_ITEM ? "Weapon not in give table" :
+        out[0]==WG_UNKNOWN_ITEM ? "Standalone grant not in table" :
+        out[0]==WG_WRONG_ACTION ? "Grant target not verified" :
         out[0]==WG_REJECTED ? "Game rejected request" : "Request not verified";
     return weapon_result(m,reason,0);
 }

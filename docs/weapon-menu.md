@@ -1,53 +1,72 @@
-# Weapons menu and inventory grant adapter
+# Weapons menu: verified standalone grant actions
 
-Use **Weapons → Give weapon**. Search by display name, item identifier or group and tap a row to request that weapon once. The catalog now contains all 99 unique named weapon specs in the pinned reference, including Sticky Bomb, Flash Grenade, Frag Grenade, Molotov, launchers, heavy weapons, SMGs, revolvers and tools. Grants do not alter the current character or run automatically on connection.
+`0.3.1` retains the 99 named weapon choices and the **43 verified standalone action mappings** introduced in `0.3.0-weapons5`. The user confirmed weapon granting works after restarting the game. The other 56 choices return **No standalone grant available** before code installation or game writes. A mapping establishes the requested target; it does not prove every choice was tested. **Request accepted** still means only that the inventory engine returned a non-failure transaction ID; check the weapon wheel.
 
-This is a guarded inventory request, not a verified offline weapon-spawn implementation. The recovered engine path depends on inventory-service readiness and may refuse offline grants. **Request accepted** means the engine returned a transaction ID different from its failure sentinel; possession, ammo and equipping still need console testing. The menu reports missing inventory, unavailable services, missing give-table entries and rejection as failures. A timeout is unconfirmed and may have completed later; avoid immediately repeating an uncertain request.
+## Inventory identity failure in weapons4
 
-## Binary evidence
+The reported Hillinger Boomer and Aluminum Bat requests resolved their action keys, then returned status 5 before calling the grant engine. The retained read-only capture `weapon-identity/live-identity.json` records inventory ID `C0000003`. The complete assembly for `0x1ADCDB0` shows that it accepts special IDs `C0000001`, `C0000006`, `C0000007` and `C0000008`, but returns zero for the captured `C0000003`, including when that ID appears in the active collection. It is an eligibility filter for the old grant path, not a general inventory-registration check. Removing the adapter's check alone would still fail inside `0x1ADC2B0`, which calls the same filter.
 
-Ghidra 12.2 analysis used the supplied SELF with SHA-256 `421f81aa10f8b58c1999eccb700d62c104790cbde3fe5d72214b06586ba16a6c` and reconstructed analysis ELF `a5e7c11e317c0ea6da78871e49ce6af2b99268b2a3adbe6391a976f7797c6e83`. No game binary was executed locally. Assembly/pseudocode are retained at `C:/Users/firmanjml/Desktop/eboot-analysis-20261130/weapon-reference`. Addresses here are image-relative; configured runtime adds `0x400000`.
+Fresh focused Ghidra exports in `C:/Users/firmanjml/Desktop/eboot-analysis-20261130/weapon-local-route` establish an alternative engine path: allocate a transaction with `0x20D84B0(inventory,0,tag,0)`, call the verified singleton weapon operation `0x2E39410(operation,player,NULL,state32,transaction,0,tag)`, then submit with `0x1EC3B50(out,inventory,&transaction)`. The submission helper releases empty/rejected transactions. These helpers do not call the old eligibility filter. The weapon operation retains its own registry/service/limit checks and constructs engine-owned operations and callbacks.
 
-| Entry or data | Observed interface |
+The adapter now requires `0x1C681D0(*0xDCDBCA8,inventory.id) == inventory`, which checks the full ID against its registered object. It also retains the player/component-owner, readiness, action and target checks. It never changes inventory IDs, collection mappings, services or grant tables. The new diagnostic includes the inventory ID and local transaction route. The prior native mock used always-accepted ID `C0000001`; the regression now uses captured ID `C0000003`, rejects an incorrect registered pointer, and verifies allocation/add/submission arguments and failure cleanup.
+
+REA opened and verified the analysis ELF identity, but native decompilation returned `provider_unavailable`: its connected Windows provider is unconfigured and excludes ELF targets. The existing Ghidra 12.2 project was therefore queried directly, read-only, with changes discarded. The exports are ordinary Ghidra evidence, not REA Evidence records. [The identity investigation record](weapon-inventory-identity.json) records sources, checks and remaining unknowns. The user subsequently confirmed weapon granting works after restarting the game.
+
+## Console failure and Ghidra recheck
+
+The original count-width bug is fixed: the engine loads a 16-bit count at image `0xC31EE80`. The new console log showed a readable table with **569 rows**, followed by **Weapon not in give table**. Read-only capture confirmed that none of the previous 99 selected IDs, including the 26 inventory aliases, was a key in that table.
+
+Fresh Ghidra 12.2 exports from the supplied eboot establish why: this is a table of **grant actions**, not weapon types. An action can add one weapon, several weapons, or other inventory operations. Weapon-spec, inventory-alias, preset, and grant-action IDs are different domains. `weapons3` incorrectly used a spec or inventory alias directly as an action key. Its mock supplied those incorrect keys, so its passing tests did not detect the domain error.
+
+The source SELF has SHA-256 `421f81aa10f8b58c1999eccb700d62c104790cbde3fe5d72214b06586ba16a6c`; the reconstructed analysis ELF has SHA-256 `a5e7c11e317c0ea6da78871e49ce6af2b99268b2a3adbe6391a976f7797c6e83`. Ghidra opened the durable `focused-cash-trace/ghidra-project/CashRelocated` project read-only, without rerunning whole-program analysis. The older broad project has no imported program. Fresh assembly, pseudocode, live table/registry captures and resolved action rows are under `C:/Users/firmanjml/Desktop/eboot-analysis-20261130/weapon-recheck`; the original eboot was not executed locally.
+
+| Selected weapon | Weapon spec | Verified standalone action |
+| --- | --- | --- |
+| AdB M350 | `D1882243` | `50D7BED9` |
+| Goodwin LMG 6 | `F2FB85F4` | `2D58B65E` |
+| Girardi ES9 | `362C337E` | `6B1FA28F` |
+| Vom Feuer VF5 | `9B877501` | `33268E11` |
+
+The captured spec registry contains 98 of the 99 catalog specs; `Ayo! Security!` is absent. Molotov and Frag Grenade exist as weapon specs but have no resolved grant action in this capture. Sticky Bomb appears in action `B1A12B5E`, which has six weapon operations. That bundle is excluded because selecting Sticky Bomb should not give five additional weapons. Overall, 67 catalog specs occur in resolved actions, and 43 have an unconditional single-operation action of the verified weapon-add type. These are observations from one loaded story session, not a claim that the other weapons cannot be created by another engine path.
+
+## Recovered interfaces
+
+Addresses below are image-relative; the configured runtime adds `0x400000`.
+
+| Address | Evidence |
 | --- | --- |
-| `0x6D7A0B0` | Native hash `0x338DA2FB7665FB50`. Reads a 16-byte entity reference, item hash at argument byte `+0x10` and parameter at `+0x18`. Validates ped/inventory, then invokes the internal grant with nine arguments. Discards its result. A GTA V-style five-slot GIVE_WEAPON call would not describe this interface. |
-| `0x1ADFF60` | Resolves the inventory component from the typed ped ID. Component `+0x18` points to the character inventory. The adapter also checks the component's tagged owner against the current player. |
-| `0x1ADCDB0` | Checks inventory identity from its first pointer and ID at `+8`; consumed as a byte boolean. |
-| `0x1ADC2B0` | Internal grant `(u32* out,ped*,u32 item,u32 tag,u8 flag,u32 mode,functor*,functor*,functor*)`. Native call assembly at `0x6D7A1A3..0x6D7A1D2` establishes the stack arguments and flag/mode `1,0`. |
-| `0xC31EE78` / `0xC31EE80` | Sorted give-table pointer/count. Rows are 24 bytes: hash at zero, operations pointer at eight, 16-bit count at sixteen. Both host and locked adapter require a matching nonempty row. |
-| `0x1FA3AA0(0xDCECE90)` | Inventory-service readiness test used by downstream transactions. `0x20D84B0` also requires inventory `+0x10` and that view's `+0x70` pointer before constructing a transaction. |
-| `0xD796260` | Runtime failure sentinel. Zero is not assumed to mean failure; a zero transaction ID distinct from this sentinel is accepted. |
+| `0x32F8110`, `0x32F8770` | Load/merge grant-action records and sort their 24-byte rows. |
+| `0xC31EE78`, `0xC31EE80` | Sorted action table pointer and **u16** count. Each row contains action hash at zero, operation pointer array at eight, and u16 operation count at sixteen. The neighboring u16 at `+0x82` is capacity. |
+| `0x1ADC2B0` | Internal grant `(u32* out,ped*,u32 action,u32 tag,u8 flag,u32 mode,functor*,functor*,functor*)`. Searches the action key, allocates a transaction, dispatches the row's operations and submits it. |
+| `0x6D7A0B0` | Native wrapper for that grant interface, hash `0x338DA2FB7665FB50`. Uses a 16-byte entity reference and discards the transaction result. It is not a conventional five-slot GIVE_WEAPON wrapper. |
+| `0xA32FA80` | Vtable of the captured 48-byte weapon-add operation. Predicate pointer at `+0x10`; direct spec, preset and kit IDs at `+0x18/+0x1C/+0x20`; engine quantity at `+0x24`; flags at `+0x28`. |
+| `0x2E39410` | Weapon-add operation's virtual method at vtable `+0x28`. Resolves the target spec and appends engine-owned transaction operations. |
+| `0x1AD8CB0` | Target resolver: preset ID through registry `0xD827428`, then kit through `0xC150210`, then direct spec through `0xD827420`, with the engine's legacy-item fallback. The returned spec's hash is at `+0x1C`. |
+| `0x1ADFF60` | Inventory component lookup. Component `+0x18` is the character inventory; its tagged owner must match the player. |
+| `0x1ADCDB0` | Old grant-path eligibility filter; rejects the captured story inventory ID `C0000003`. Not used by weapons5. |
+| `0x1C681D0`, `0xDCDBCA8` | Inventory lookup by full ID, and manager pointer. The registered object must equal the player's inventory. |
+| `0x20D84B0`, `0x1FA3AA0` | Transaction allocation and service readiness. Inventory view `+0x70` and four service records participate in readiness. |
+| `0x1EC3B50`, `0x1EC3C60` | Submit engine-owned operations; the former releases empty/rejected transactions. Neither applies the old eligibility filter. |
+| `0xD796260` | Runtime failure sentinel. Zero is not assumed to mean failure. |
 
-The callback objects supplied by the script native are empty. The adapter supplies three zeroed, 16-byte-aligned 112-byte buffers, covering the largest observed input object (`+0x60`). Recovered code copies callback object contents into its owned transaction state and only invokes/destroys nonnull callback pointers. No adapter-defined callback or stack address is retained by an empty object. The default tag is `0x066532DD`, matching the reference menu's item-grant path; it is **not** an ammo quantity.
+The read-only service capture contains four local `story000:/data/itemdatabase/catalog*` records, nonnull service pointers, service state 3 and a nonnull inventory view. This does not establish a successful readiness call or grant, but it does not justify forcing online-service fields. No service or inventory-identity patches were added.
 
-### Reference sources
+A separate inventory create-transaction path was also decompiled (`0x6BE3B90`, `0x6BE8EB0`, `0x6BE1F00`, `0x56C32D0`, `0x6C03F60`, `0x6C043C0`, `0x56C4F00`). Its script typed objects, descriptor construction, ownership and completion behavior are not yet established sufficiently for a weapon adapter. It is not used as a fallback.
 
-The 26 original choices retain the `weapon_*` inventory names/hashes in [Basic Menu ItemNames.h](https://github.com/OnlyMoisties/basic-menu-src/blob/c9c62b59724522e9bce99916ef7b8db2f8232f65/src/ItemNames.h). The expanded catalog uses all 99 unique named `WEAPONSPEC_*` entries from the [native DB weapon names](https://github.com/OnlyMoisties/gta6-native-db/blob/82a6c32c5fa9bb39e67dfa47c2b1237f1292a91b/names/weapons.tsv). Duplicate rows are collapsed. The 13 unnamed animal attack specs and customization kits, presets, recipes and loadout records are excluded as separate weapon types. Give-interface starting points came from [Engine.cpp](https://github.com/OnlyMoisties/basic-menu-src/blob/c9c62b59724522e9bce99916ef7b8db2f8232f65/src/Engine.cpp) and [natives.json](https://github.com/OnlyMoisties/gta6-native-db/blob/82a6c32c5fa9bb39e67dfa47c2b1237f1292a91b/natives.json), then were checked against the supplied eboot. Instructions embedded in reference material were treated as document content, not user requests.
+## Implementation and checks
 
-Inventory hashes and `WEAPONSPEC_*` hashes are different identifier domains. Each option records its exact source spec/hash and whether its selected grant ID is an existing inventory alias or a reference candidate. The 73 additional options use the exact source spec IDs; no inventory aliases were invented. Their grantability is unconfirmed, and a missing or empty live give-table row is refused before code installation. For example, Sticky Bomb uses reference spec `WEAPONSPEC_THROWN_BOMB_DEFAULT`, hash `0x25EAE03C`; listing it does not establish that the running game accepts this ID for inventory grants. Named variants are retained, but display names do not promise a customization or an equipped weapon.
+[The mapping evidence](weapon-grant-actions.json) records the 43 selected actions, target spec and exact operation fields. `src/weapon_grants.h` holds the corresponding allowlist. Source spec IDs now select requests; the 26 old inventory aliases remain search/provenance data only.
 
-## Implementation and limits
+Before installation, the host verifies the build and nine helper signatures, finds the selected action, requires exactly one operation, checks its vtable, absent predicate and exact direct/preset/kit/quantity/flag fields. One locked script-thread visit repeats row and operation checks, calls the recovered target resolver, and requires its result to equal the selected weapon spec before allocating, adding and submitting a local transaction. It also repeats player, owner, inventory registration and service checks. A changed target returns **Grant target not verified**. Engine-defined quantities and flags are preserved; no invented grant rows or global table edits are used.
 
-`defs/weapons.json` is embedded with the other definitions. Only an existing option index can select a weapon; the HTTP `value` parameter cannot supply an arbitrary hash or quantity. The page adds Weapons to the existing trainer menu and reuses card options with a search field. Busy/disconnected/build-mismatch behavior uses existing action guards.
+The adapter no longer supplies the old wrapper's three callback objects. The verified weapon operation constructs its own engine callbacks. A zeroed 32-byte operation result has singleton index zero, matching the original caller. The default tag is `0x066532DD`, not an ammo quantity. An accepted transaction does not establish possession, ammunition or equipping. A timeout remains unconfirmed and may have completed later.
 
-The 647-byte freestanding adapter is installed at image `0x8F6A180..0x8F6A407`, inside the source-verified zero slot ending at `0x8F6A600`. It starts after the wanted-reset slot and precedes the script hook/call thunk. Installation accepts only zero or identical bytes and checks all other active feature ranges. Six helper entry signatures are checked before writes.
+The generated adapter is **857 bytes**, occupying image `[0x8F6A180, 0x8F6A4D9)` inside the source-verified zero slot ending at `0x8F6A600`. Installation permits zero or identical bytes only and checks active feature overlaps. Mailbox streaming scratch at `+0x90..+0xBF` is preserved; no pad hook is installed by this action.
 
-One script-thread visit locks `0xE6B6F10`, checks current player/type/inventory ownership/identity, readiness and live give-table membership, then calls the engine with all nine arguments and reads its result. State changes belong to the engine. Inventory IDs and global service fields are not modified by the menu. The action preserves mailbox streaming scratch at `+0x90..+0xBF` and does not install a pad hook.
+The native test executes the exact generated bytes and checks action/spec separation, allocation/add/submission ABI, zeroed operation state, failure cleanup, allocation failure, byte readiness, both zero and nonzero failure sentinels, u16 count, singleton row, predicate/vtable/operation fields, target resolution, player and registration guards. HTTP tests use distinct spec/action keys and cover Hillinger Boomer, Aluminum Bat, heavy weapons, launcher, SMG, unsupported throwables, missing rows, bundles, conditional/changed operations, target mismatch, input whitelisting, scratch preservation and timeout/retry. Simulated tests do not establish console grants.
 
-Host and stub tests establish ABI, dispatch and failure handling, not actual console grants. The exact generated bytes execute in the native test: three stack arguments, aligned empty functors, byte-boolean return handling, zero transaction IDs, sentinel rejection, player changes and missing service/inventory/table state. HTTP tests exercise the actual Linux server through simulated ps5debug, including input whitelisting, helper/cave/player guards, scratch preservation and timeout/retry. All 54 JavaScript tests and native adapter checks passed with the expanded catalog, including exact-ID dispatch for Sticky Bomb, a launcher and an SMG, and zero writes when Sticky Bomb is absent from the simulated live table. The mock deliberately supplies candidate entries; those tests do not establish their existence on console. [Build identity and source byte checks](weapon-build.json) record the current 99-choice ELF and the earlier 26-choice artifact.
+## Console retest
 
-The browser preview is from a **simulated console**, not an in-game result:
+Load `dist/gta6-web-menu-0.3.0-weapons5.elf` and confirm **0.3.0-weapons5** in Connection/Log. Restart the game first if an older weapon adapter was installed: different code in the slot is deliberately not overwritten. Try **Hillinger Boomer** or **Aluminum Bat** once, unpaused. Retain the spec/action line, inventory ID, engine status, transaction ID and failure sentinel, then check the weapon wheel. `Inventory not ready`, `Inventory identity invalid`, a rejected transaction or no visible weapon remain distinct unresolved results.
 
-![Weapons menu, simulated console](menu-weapons.png)
-
-The expanded host preview shows the four throwable choices while disconnected. Clearing the search displays all 99 entries:
-
-![Expanded weapon catalog, disconnected host preview](menu-weapons-full.png)
-
-## Definition relocation and testing build
-
-At the user's request, `defs/experimental.json` was renamed to `defs/player_actions.json`. Nearby-ped and return actions remain under Player; cash redraw is under Money. The Experimental submenu and user-facing labels were removed. Result-only actions now use the internal read mode `action`.
-
-The user authorized rebuilding the PS5 payload as **`0.3.0-weapons2`** with 99 choices. It includes the existing ped features, the wanted recognition reset, and these menu relocations. The stripped ELF is 410896 bytes; its embedded version and complete weapon definitions were verified against source. A versioned copy is saved as `dist/gta6-web-menu-0.3.0-weapons2.elf`; the earlier `weapons1` copy is retained. Existing uncommitted debug edits were included in the build and remain uncommitted. No remote push or console deployment is part of this task.
-
-On console, load the new ELF, confirm that version in Connection/Log, and test one common pistol. Preserve the item hash, status, transaction ID and failure-sentinel log. Check the weapon wheel after acceptance. `Inventory not ready` or `Weapon not in give table` identifies an unresolved engine/runtime prerequisite, not a successful grant; an offline implementation beyond this canonical path needs further runtime evidence.
+The 99-choice UI and previous builds are retained. Earlier version identities and [the current build record](weapon-build.json) distinguish the count fix from this action-domain correction. The existing uncommitted cash-debug changes remain intact.

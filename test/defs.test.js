@@ -98,12 +98,18 @@ test('weapon catalog covers all 99 named specs with 26 inventory aliases and gua
   const seen = new Set();
   for (const o of card.options) {
     assert.match(o.item, /^(weapon_|WEAPONSPEC_)/); assert.equal(hash(o.item), Number(hex(o.hash)));
-    assert.equal(o.steps[0].special, 'weapon_give'); assert.equal(o.steps[0].value, hash(o.item));
+    assert.equal(o.steps[0].special, 'weapon_give'); assert.equal(o.steps[0].value, hash(o.source_spec));
     assert.ok(!seen.has(o.hash)); seen.add(o.hash);
   }
   assert.equal(card.options.length, 99);
   assert.equal(new Set(card.options.map((o) => o.source_spec)).size, 99);
   assert.equal(card.options.filter((o) => o.grant_id_kind === 'inventory_alias').length, 26);
+  const grants = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'weapon-grant-actions.json'), 'utf8')).actions;
+  assert.equal(grants.length, 43); assert.equal(new Set(grants.map((g) => g.spec)).size, 43);
+  for (const g of grants) {
+    assert.ok(card.options.some((o) => o.source_hash === g.spec)); assert.notEqual(g.spec, g.action);
+    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'src', 'weapon_grants.h'), 'utf8').includes(`{0x${g.spec}U,0x${g.action}U,`));
+  }
   for (const o of card.options) {
     assert.equal(hash(o.source_spec), Number(hex(o.source_hash)));
     if (o.grant_id_kind === 'reference_candidate') {
@@ -114,5 +120,6 @@ test('weapon catalog covers all 99 named specs with 26 inventory aliases and gua
   const bytes = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', name), 'utf8').match(/0x[0-9a-f]{2}/g).length;
   assert.ok(0x8f69f60 + bytes('stub_wanted_clear.h') <= 0x8f6a180);
   assert.ok(0x8f6a180 + bytes('stub_weapon_give.h') <= 0x8f6a600);
-  assert.ok(0x8f6a600 <= Number(hex(main.nativehook.script_cave)));
+  assert.ok(0x8f6a600 + bytes('stub_wanted_six.h') <= 0x8f6ae00);
+  assert.ok(0x8f6ae00 <= Number(hex(main.nativehook.script_cave)));
 });

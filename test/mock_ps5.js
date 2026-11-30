@@ -33,6 +33,7 @@ const A = {
   weaponStub: BASE + 0x8F6A180n, weaponTable: BASE + 0xC31EE78n, weaponCount: BASE + 0xC31EE80n,
   wantedComponent: HEAP + 0x90000n,
   wantedStub: BASE + 0x8F69F60n,
+  wantedSixStub: BASE + 0x8F6A600n, wantedPointCap: BASE + 0xCB25DE0n,
 };
 const REAL_PAD_READ = 0x80053C000n;
 const THUNK = Buffer.from('534889FB488B03FF7040FF7038488B7808488B7010488B5018488B48204C8B40284C8B4830488B00FFD04883C410488B4B084889015BC3', 'hex');
@@ -52,9 +53,12 @@ const PC_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_creat
 const PED_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const WC_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_wanted_clear.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const WC_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'wanted_clear_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
+const WS_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_wanted_six.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((value) => parseInt(value, 16)));
+const WS_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'wanted_six_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((match) => [BASE + BigInt('0x' + match[1]), Buffer.from(match[2].match(/0x[0-9a-f]{2}/g).map((value) => parseInt(value, 16)))]);
 const WG_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_weapon_give.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const WG_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'weapon_give_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const WEAPONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'weapons.json'), 'utf8')).mods[0].options;
+const WEAPON_GRANTS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'weapon-grant-actions.json'), 'utf8')).actions;
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 
@@ -149,13 +153,25 @@ class MockPs5 {
     for (const [addr, bytes] of PC_SIGS) this.write(addr, bytes);
     for (const [addr, bytes] of WC_SIGS) this.write(addr, bytes);
     for (const [addr, bytes] of WG_SIGS) this.write(addr, bytes);
+    for (const [addr, bytes] of WS_SIGS) this.write(addr, bytes);
+    this.w32(A.wantedPointCap, 17010);
+    if (o.wantedSixWrongSignature) this.write(WS_SIGS[0][0], Buffer.from([0xcc]));
+    if (o.wantedSixCaveUsed) this.write(A.wantedSixStub, Buffer.from([0xcc]));
     if (o.weaponWrongSignature) this.write(WG_SIGS[0][0], Buffer.from([0xcc]));
     if (o.weaponCaveUsed) this.write(A.weaponStub, Buffer.from([0xcc]));
-    const weaponRows = WEAPONS.map((o) => parseInt(o.hash, 16)).filter((h) => h !== o.weaponMissingItemHash).sort((a, b) => a - b);
-    this.w64(A.weaponTable, HEAP + 0xa0000n); this.w32(A.weaponCount, weaponRows.length);
-    weaponRows.forEach((h, i) => { const r = HEAP + 0xa0000n + BigInt(i * 24); this.w32(r, h); this.w64(r + 8n, HEAP + 0xa1000n); this.w16(r + 16n, 1); });
+    const weaponRows = WEAPON_GRANTS.filter((g) => parseInt(g.spec, 16) !== o.weaponMissingItemHash).sort((a, b) => parseInt(a.action, 16) - parseInt(b.action, 16));
+    this.w64(A.weaponTable, HEAP + 0xa0000n);
+    this.w16(A.weaponCount, o.weaponTableCount ?? weaponRows.length);
+    this.w16(A.weaponCount + 2n, 0xa55a); // independent neighbor; not part of the u16 count
+    weaponRows.forEach((g, i) => {
+      const r = HEAP + 0xa0000n + BigInt(i * 24), list = HEAP + 0xa1000n + BigInt(i * 8), op = HEAP + 0xa2000n + BigInt(i * 48);
+      this.w32(r, parseInt(g.action, 16)); this.w64(r + 8n, list); this.w16(r + 16n, o.weaponBundleRow ? 2 : 1); this.w64(list, op);
+      this.w64(op, BASE + 0xa32fa80n); this.w64(op + 16n, o.weaponConditionalAction ? 1n : 0n);
+      [g.direct, g.preset, g.kit].forEach((h, j) => this.w32(op + 24n + BigInt(j * 4), parseInt(h, 16)));
+      this.w32(op + 36n, g.quantity); this.write(op + 40n, Buffer.from([g.flags ^ (o.weaponChangedAction ? 1 : 0)]));
+    });
     if (o.weaponMissingTable) this.w64(A.weaponTable, 0n);
-    if (o.weaponUnknownItem) this.w32(A.weaponCount, 0);
+    if (o.weaponUnknownItem) this.w16(A.weaponCount, 0);
     if (o.wantedWrongSignature) this.write(WC_SIGS[0][0], Buffer.from([0xcc]));
     if (o.wantedWrongQuerySignature) this.write(BASE + 0x5553480n, Buffer.from([0xcc]));
     if (o.wantedCaveUsed) this.write(A.wantedStub, Buffer.from([0xcc]));
@@ -260,16 +276,35 @@ class MockPs5 {
   }
 
   native(fn, args) {
+    if (fn === A.wantedSixStub) {
+      if (!this.read(fn, WS_STUB.length).equals(WS_STUB)) this.errors.push('six-star stub bytes differ');
+      if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('six stars outside script thread');
+      const player = this.u64(A.playerPed), component = A.wantedComponent;
+      if (!player || args[1] !== player) return [2n];
+      if (this.opts.wantedSixBadThreshold) return [5n];
+      this.calls.push({ fn: 'SetWantedPointCeiling', points: 17011, thread: this.thread });
+      this.w32(A.wantedPointCap, 17011);
+      if (this.opts.wantedSixCapRejected) return [6n];
+      this.calls.push({ fn: 'SetPlayerWanted', level: 6n, flags: [1n, 1n, 1n], thread: this.thread });
+      this.wantedStars = this.opts.wantedSixStuck ? 5 : 6;
+      this.wantedPoints = this.opts.wantedSixStuck ? 17010 : 17011;
+      this.w64(component + 8n, player | 3n);
+      this.w32(component + 0x5ef8n, this.wantedPoints); this.w32(component + 0x5efcn, this.wantedStars);
+      return [1n, 17011n, 17011n, BigInt(this.wantedStars), BigInt(this.wantedPoints), player, component, 6n];
+    }
     if (fn === A.weaponStub) {
       if (!this.read(fn, WG_STUB.length).equals(WG_STUB)) this.errors.push('weapon stub bytes differ');
       if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('weapon grant outside script thread');
-      const player = this.u64(A.playerPed), item = Number(args[2]);
+      const player = this.u64(A.playerPed), spec = Number(args[2]), item = Number(args[3]);
       if (!player || args[1] !== player) return [2n];
       if (this.opts.weaponMissingInventory) return [4n];
+      if (this.opts.weaponInvalidInventory) return [5n, args[2], 0xffffffffn, 0xffffffffn, player, HEAP + 0xac000n];
       if (this.opts.weaponNotReady) return [6n, args[2], 0xffffffffn, 0xffffffffn, player, HEAP + 0xac000n];
-      if (!WEAPONS.some((o) => parseInt(o.hash, 16) === item)) this.errors.push('unlisted weapon item');
-      this.calls.push({ fn: 'GiveWeaponItem', item, tag: 0x066532dd, thread: this.thread });
-      return [this.opts.weaponReject ? 8n : 1n, args[2], this.opts.weaponReject ? 0xffffffffn : 0n, 0xffffffffn, player, HEAP + 0xac000n];
+      const grant = WEAPON_GRANTS.find((g) => parseInt(g.spec, 16) === spec && parseInt(g.action, 16) === item);
+      if (!grant) this.errors.push('weapon spec/action mismatch');
+      if (this.opts.weaponWrongTarget) return [9n, args[2], 0xffffffffn, 0xffffffffn, player, HEAP + 0xac000n];
+      this.calls.push({ fn: 'GiveWeaponItem', item, spec, tag: 0x066532dd, thread: this.thread });
+      return [this.opts.weaponReject ? 8n : 1n, args[2], this.opts.weaponReject ? 0xffffffffn : 0n, 0xffffffffn, player, HEAP + 0xac000n, 0xc0000003n];
     }
     if (fn === A.wantedStub) {
       if (!this.read(fn, WC_STUB.length).equals(WC_STUB)) this.errors.push('wanted stub bytes differ');

@@ -1,0 +1,52 @@
+{
+  "version": "0.3.1",
+  "branch": "feat/weapon",
+  "tag": "v0.3.1",
+  "artifact": {
+    "path": "dist/gta6-web-menu-0.3.1.elf",
+    "bytes": 410896,
+    "sha256": "815385393ddaf94cecd97fd06db96854f842a139a05cf7c7ad54162a623e56dc",
+    "sdk": "ps5-payload-sdk v0.50",
+    "sdk_path": "/home/deckforge/.local/opt/ps5-payload-sdk",
+    "source_export_tree_before_release_metadata": "e058acb61994eac2c0a803d92dbaf5974aab0264",
+    "source_export_note": "Built from the staged Git tree, excluding pre-existing local cash-debug changes. Release metadata added afterward does not affect compiled sources or embedded assets."
+  },
+  "adapters": {
+    "wanted_six": {
+      "bytes": 482,
+      "sha256": "89afc5dc9f165d359a7033706d151f85c1f5e4ca21639a0fb45e2c296a295846",
+      "image_start": "0x8F6A600",
+      "image_end_exclusive": "0x8F6A7E2"
+    },
+    "weapon_give": {
+      "bytes": 857,
+      "sha256": "366cd0e4b7044bb78b6c6f792a59f1fb9186387c7db5ade32bbffb88f7d193e2"
+    }
+  },
+  "six_star_capture": {
+    "date": "2026-11-30",
+    "read_only": true,
+    "initial_pid": 151,
+    "repeat_pid": 167,
+    "active_point_ceiling": 17010,
+    "configured_point_ceiling": 17010,
+    "maximum_level": 6,
+    "thresholds": [0, 1, 400, 1000, 5000, 9500, 17011],
+    "fix": "Resolve live sixth threshold, use engine point-ceiling setter 3DC8D60, then ordinary wanted setter; verify six stars/points by readback."
+  },
+  "ftp_upload": {
+    "host": "192.168.68.117:2121",
+    "path": "/data/OnionHEN/payloads/gta6-web-menu.elf",
+    "readback_sha256": "815385393ddaf94cecd97fd06db96854f842a139a05cf7c7ad54162a623e56dc",
+    "verified": true,
+    "launched": false
+  },
+  "validation": [
+    "58 JavaScript tests and all native checks pass in the working checkout.",
+    "58 JavaScript tests and all native checks also pass from the clean exported release source.",
+    "ELF version, requested Cash Update Hud (Experimental) label, exact generated adapters and embedded definitions verified.",
+    "Six wanted helper signatures match supplied analysis ELF bytes; reserved cave padding is zero.",
+    "Weapon grant path was confirmed working by the user; individual success for all 43 choices is not claimed.",
+    "Six-star console HUD result remains to be retested; game-state success is verified by the action itself after it runs."
+  ]
+}

@@ -11,25 +11,12 @@
     {
      "name": "None (clear wanted and search records)",
      "replaces": "0",
-     "_why": "The ordinary wanted-zero routine preserves three search snapshots (2F549C0 with flag 1). The recovered native 6BBAD60 uses flag 0. Run both and the cheat's observer helper under one native lock on the script entry, then verify zero stars/points and empty records. Appearance HUD effect needs console testing; see docs/wanted-clear-analysis.md.",
+     "_why": "Both reset branches clear local appearance snapshots; the extra observer helper also removes tracked recognition associations. Run the reset on the script thread and verify state. See docs/wanted-clear-analysis.md.",
      "steps": [{"special": "wanted_clear"}]
     },
     {
      "name": "★★★★★★",
-     "steps": [
-      {
-       "native": "6C7C1D0",
-       "nret": 2,
-       "save": "ped"
-      },
-      {
-       "native": "6BB9F60",
-       "args": [
-        "$ped",
-        "6"
-       ]
-      }
-     ]
+     "steps": [{"special": "wanted_six"}]
     }
    ]
   }

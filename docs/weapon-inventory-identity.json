@@ -1,0 +1,58 @@
+{
+  "build": "0.3.0-weapons5",
+  "subsequent_console_report": "User confirmed weapons5 works after restarting the game. Individual success for all 43 mapped choices is not established.",
+  "source_self_sha256": "421f81aa10f8b58c1999eccb700d62c104790cbde3fe5d72214b06586ba16a6c",
+  "analysis_elf_sha256": "a5e7c11e317c0ea6da78871e49ce6af2b99268b2a3adbe6391a976f7797c6e83",
+  "rea": {
+    "version": "6.7.0",
+    "open_binary": "Matched the analysis ELF identity and x86_64 format.",
+    "analyze_function": "provider_unavailable; Ghidra unconfigured and Windows P0 does not admit ELF targets. No native REA Evidence record was produced.",
+    "session_closed": true,
+    "fallback": "Direct existing Ghidra 12.2 read-only project; no analysis-engine installation or MCP configuration changes."
+  },
+  "sources": {
+    "root": "C:/Users/firmanjml/Desktop/eboot-analysis-20261130",
+    "identity_capture": "weapon-identity/live-identity.json",
+    "old_filter": "weapon-identity/1adcdb0.asm",
+    "old_grant": "weapon-recheck/1adc2b0.asm",
+    "weapon_operation": "weapon-recheck/2e39410.asm",
+    "submission_queue": "weapon-identity/1ec3c60.asm",
+    "fresh_exports": "weapon-local-route/{1c681d0,20d84b0,56dcdf0,366b2b0,1ec3b50}.{asm,c}",
+    "read_only_logs": ["weapon-local-route.log", "weapon-local-lookup.log"]
+  },
+  "observations": [
+    "User reports weapons4 status 5 for spec 9A605B86/action 070D745D and spec A856495A/action 9E6A8EA1; no transaction was submitted.",
+    "Retained capture records inventory C0000003, player-owner equality, a nonnull view and view+70, and failure sentinel zero.",
+    "Old helper 1ADCDB0 accepts special C0000001/C0000006/C0000007/C0000008 IDs early. The captured C0000003 returns zero even when present in the collection.",
+    "Old grant 1ADC2B0 calls the same helper internally. Removing only the adapter guard would not make this route accept C0000003.",
+    "1C681D0 locks manager+7800 and returns the stored pointer for the full ID in its registration hash table, or zero.",
+    "20D84B0 checks view/readiness and allocates an engine-owned transaction without the old filter.",
+    "2E39410 ignores argument 3, uses a 32-byte operation result and stack argument 7 for tag, and retains its own 56DCDF0 eligibility and mode decisions.",
+    "1EC3B50 submits nonempty transactions through 1EC3C60, or releases empty/rejected transactions and returns the actual failure sentinel."
+  ],
+  "implementation": {
+    "registration": "lookup(*manager_global,inventory.id) == inventory",
+    "allocation": "allocate(inventory,0,0x066532DD,0)",
+    "add": "weapon_add(verified_operation,expected_player,0,zeroed_state32,transaction,0,0x066532DD)",
+    "submission": "submit(&out,inventory,&transaction)",
+    "preserved_checks": ["verified build and nine helper entry signatures", "script lock", "player and component owner", "registered inventory instance", "view and service readiness", "u16 count and singleton action", "exact operation type and fields", "resolved weapon spec", "actual failure sentinel"],
+    "patched_inventory_ids_collections_or_services": false
+  },
+  "verification": {
+    "native": "Exact generated adapter bytes execute with C0000003. Tests cover seven-argument add ABI, zeroed 32-byte state, wrong registration pointer, missing manager, allocation failure, empty and rejected transaction cleanup, zero/nonzero sentinel, readiness, table and target guards.",
+    "http": "Full 55-test JavaScript suite passed; eight focused tests rerun after final diagnostic/report-choice updates. Hillinger Boomer and Aluminum Bat are included.",
+    "build": "PS5 v0.50 SDK build succeeded. Exact adapter bytes and complete weapon definitions found in payload. Nine helper signatures match file-backed analysis ELF bytes. Cave padding verified zero against original SELF and derived ELF.",
+    "checklist": {
+      "why_status_5": "answered by static code plus retained capture; current failing requests lack a fresh raw inventory capture",
+      "alternative_engine_route_and_registration": "answered by focused assembly/pseudocode",
+      "adapter_guards_abi_and_build": "answered by native/HTTP tests and artifact checks",
+      "console_transaction_completion_and_possession": "unresolved; requires console retest"
+    }
+  },
+  "limitations": [
+    "The inventory capture predates the supplied two failed requests; it is not a fresh live trace of those requests.",
+    "Static analysis and mocked adapter execution do not establish console success.",
+    "Nonfailure transaction ID means queued, not completion, ammunition, equipping or visible weapon possession.",
+    "No live grant was run or game restarted by this investigation. A subsequent user-requested FTP upload is recorded in weapon-build.json; the payload was not launched."
+  ]
+}
