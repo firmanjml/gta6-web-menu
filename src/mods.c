@@ -35,6 +35,7 @@ static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static int cash_redraw(Mod *m, uint32_t pid, int bindings);
+static int wanted_clear(Mod *m, uint32_t pid);
 static int ped_switch(Mod *m, uint32_t pid, int restore);
 static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected);
 const unsigned char *mods_vs_batch(int *len);
@@ -485,6 +486,10 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
     const char *sn[8]; uint64_t sv[8][4]; int ns = 0;
     for (int i = 0; i < o->nns; i++) {
         NStep *st = &o->ns[i]; uint64_t a[16]; int na = 0;
+        if (st->special && !strcmp(st->special, "wanted_clear")) {
+            if (wanted_clear(m, pid) != 0) return -1;
+            continue;
+        }
         if (st->special && (!strcmp(st->special, "cash_redraw") || !strcmp(st->special, "cash_bindings"))) {
             if (cash_redraw(m, pid, !strcmp(st->special, "cash_bindings")) != 0) return -1;
             continue;
@@ -1247,6 +1252,63 @@ done:
     if (ld >= -1) vs_finish(sm, m, pid);
     if (m->vs_result == VS_NONE) m->vs_result = rpc_connected() ? VS_ERROR : VS_NOT_PICKED_UP;
     vs_phase(m, VS_IDLE); __sync_lock_release(&vs_active); return rc;
+}
+
+#include "wanted_clear.h"
+#include "wanted_clear_signatures.h"
+#include "stub_wanted_clear.h"
+
+static int wanted_clear(Mod *m, uint32_t pid) {
+    Pack *p = m->pack;
+    if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave) {
+        mods_log("  x wanted clear: build/script entry not verified"); return -1;
+    }
+    unsigned char sig[24];
+    for (unsigned i = 0; i < sizeof wanted_clear_signatures / sizeof wanted_clear_signatures[0]; i++)
+        if (rpc_read(pid, p->base + wanted_clear_signatures[i].off, sig, 24) ||
+            memcmp(sig, wanted_clear_signatures[i].bytes, 24)) {
+            mods_log("  x wanted clear: helper signature differs at %llX", (unsigned long long)wanted_clear_signatures[i].off); return -1;
+        }
+    uint64_t player = 0, cave = p->base + WC_CAVE;
+    unsigned char ent[0xa0]; uint32_t id = 0;
+    if (rpc_read(pid, p->base + WC_PLAYER, &player, 8) || !player || rpc_read(pid, player, ent, sizeof ent)) {
+        mods_log("  x wanted clear: no player in story mode"); return -1;
+    }
+    memcpy(&id, ent + 0x9c, 4);
+    if (ent[0x30] != 3 || (id & 0x3e0000) != 0x60000 || (id & 0x1ffff) == 0x1ffff) {
+        mods_log("  x wanted clear: invalid player identity"); return -1;
+    }
+    if (sizeof wanted_clear_code > WC_LIMIT - WC_CAVE ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->nh_cave, NC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->nh_scave, SC_CAVE_LEN) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + PED_CAVE, sizeof ped_switch_code) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + PC_CAVE, sizeof ped_create_code) ||
+        ranges_overlap(cave, sizeof wanted_clear_code, p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave, sizeof wanted_clear_code,
+          p->base + parse_hex_u64(json_str(p->cash_refresh, "cave", "0")), sizeof cash_refresh_code))) {
+        mods_log("  x wanted clear: code range overlaps another feature"); return -1;
+    }
+    for (int i = 0; i < g_nmods; i++) {
+        Mod *s = &g_mods[i];
+        if (s->pack == p && s->type == MT_VSPAWN &&
+            (ranges_overlap(cave, sizeof wanted_clear_code, s->vs_thunk, VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave, sizeof wanted_clear_code, s->pl_batch, sizeof vs_batch_code)))) return -1;
+    }
+    uint64_t a[2] = {p->base, player}, out[8] = {0};
+    if (vs_ensure_code(pid, cave, wanted_clear_code, sizeof wanted_clear_code, "wanted clear stub") ||
+        nc_ensure_script_hook(p, pid) || nc_call(p, pid, cave, a, 2, 8, out, 5, 1)) {
+        mods_log("  x wanted clear: script call did not complete; reset unconfirmed"); return -1;
+    }
+    mods_log("  wanted reset: stars %llu -> %llu, points %llu -> %llu; stored search records remaining %llu/3",
+             (unsigned long long)out[1], (unsigned long long)out[3], (unsigned long long)out[2],
+             (unsigned long long)out[4], (unsigned long long)out[5]);
+    uint64_t actual = 0;
+    if (out[0] != WC_OK || out[3] || out[4] || out[5] || out[7] != player ||
+        rpc_read(pid, p->base + WC_PLAYER, &actual, 8) || actual != player) {
+        mods_log("  x wanted clear: reset not verified (status %llu)", (unsigned long long)out[0]); return -1;
+    }
+    mods_log("  wanted clear: zero stars/points and empty search records verified; appearance HUD effect needs console testing");
+    return 0;
 }
 
 /* ---------- invitem: كمية عنصر في مخزون اللاعب (الكاش والمخزن في GTA VI) ----------

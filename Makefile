@@ -46,12 +46,17 @@ dist/ped_create_stub_test: test/ped_create_stub_test.c src/stub_ped_create.h src
 	@mkdir -p dist
 	$(CC) $(CFLAGS) -o $@ test/ped_create_stub_test.c
 
-test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test dist/cash_bindings_stub_test dist/ped_create_stub_test
+dist/wanted_clear_stub_test: test/wanted_clear_stub_test.c src/stub_wanted_clear.h src/wanted_clear.h
+	@mkdir -p dist
+	$(CC) $(CFLAGS) -o $@ test/wanted_clear_stub_test.c
+
+test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test dist/cash_bindings_stub_test dist/ped_create_stub_test dist/wanted_clear_stub_test
 	./dist/thunk_test
 	./dist/cash_refresh_test
 	./dist/cash_bindings_stub_test
 	./dist/ped_stub_test
 	./dist/ped_create_stub_test
+	./dist/wanted_clear_stub_test
 	node --test test/*.test.js
 
 send: dist/gta6-web-menu.elf

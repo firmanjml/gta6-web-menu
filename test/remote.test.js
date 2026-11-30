@@ -51,6 +51,50 @@ async function rig(opts = {}, existingMock = null) {
 }
 const names = (mock) => mock.calls.map((c) => c.fn);
 
+test('wanted None: clear stored search records even when stars were already zero; keep streaming scratch intact', async () => {
+  const r = await rig(); await r.connect(); const pad = r.mock.u64(A.got);
+  r.mock.wantedStars = r.mock.wantedPoints = 0;
+  const scratch = Buffer.from('1234567890abcdef'.repeat(6), 'hex');
+  r.mock.write(A.mailbox + 0x90n, scratch);
+  await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
+  assert.deepEqual(names(r.mock), ['SetPlayerWanted', 'WantedFullReset', 'WantedObservers']);
+  assert.equal(r.mock.wantedRecords, 0); assert.equal(r.mock.u64(A.got), pad, 'no pad hook needed');
+  assert.ok(r.mock.read(A.mailbox + 0x90n, scratch.length).equals(scratch));
+  assert.ok(s.log.some((l) => /empty search records verified/.test(l.t)));
+  assert.ok(s.log.some((l) => /appearance HUD effect needs console testing/.test(l.t)));
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('wanted None: signature mismatch, missing player and occupied cave refuse without game calls', async () => {
+  for (const flag of ['wantedWrongSignature', 'noPlayer', 'wantedCaveUsed']) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
+    assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []);
+    assert.ok(s.log.some((l) => /Failed/.test(l.t)));
+    assert.equal(r.mock.wantedRecords, 3); await r.stop();
+  }
+});
+
+test('wanted None: retained records or missing component never report a verified reset', async () => {
+  for (const flag of ['wantedRetainRecords', 'wantedMissingComponent']) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
+    assert.ok(s.log.some((l) => /reset not verified/.test(l.t)));
+    assert.ok(!s.log.some((l) => /empty search records verified/.test(l.t)));
+    assert.equal(r.mock.wantedRecords, 3); assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
+test('wanted None: script timeout does not claim success or clear records; retry works', async () => {
+  const r = await rig(); await r.connect(); r.mock.scriptsRunning = false;
+  await r.post('/api/apply?id=gta6_wanted&opt=0'); let s = await r.idle();
+  assert.ok(s.log.some((l) => /reset unconfirmed/.test(l.t))); assert.equal(r.mock.wantedRecords, 3);
+  assert.deepEqual(r.mock.calls, []);
+  r.mock.scriptsRunning = true; await r.post('/api/apply?id=gta6_wanted&opt=0'); s = await r.idle();
+  assert.ok(s.log.some((l) => /empty search records verified/.test(l.t)));
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
 test('manual cash redraw: discoverable Experimental action, script thread only, repeatable without changing quantities', async () => {
   const r = await rig(); const s = await r.connect();
   const card = s.cards.find((c) => c.id === 'gta6_cash_redraw');
@@ -105,8 +149,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-pedmodels2');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pedmodels2.')));
+  assert.equal(s.app.version, '0.3.0-exp-wanted1');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-wanted1.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
@@ -318,14 +362,16 @@ test('Live Mods cards still work through the ported engine', async () => {
   r.mock.calls.length = 0;
   assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=6')).status, 200); await r.idle();
   assert.deepEqual(r.mock.calls.find((c) => c.addr === 0x400000n + 0x6BB9F60n).args.slice(0, 3), [0x60005n, 0n, 6n]);
-  // "None" is replaced by defs/extras.json: Basic Menu's SetPlayerWanted(ped*, 0, 1, 1, 1) through the call stub
+  // None now runs ordinary wanted-zero, full record reset and observer reset on the script entry.
   r.mock.calls.length = 0;
   assert.equal((await r.post('/api/apply?id=gta6_wanted&opt=0')).status, 200); await r.idle();
   const clr = r.mock.calls.find((c) => c.fn === 'SetPlayerWanted');
   assert.ok(clr, 'SetPlayerWanted was called');
   assert.equal(clr.level, 0n); assert.deepEqual(clr.flags, [1n, 1n, 1n]);
   assert.ok(!r.mock.calls.some((c) => c.addr === 0x400000n + 0x6BB9F60n), 'the native is no longer used for None');
-  assert.ok(r.mock.read(A.thunk, THUNK.length).equals(THUNK), 'call stub installed for it');
+  assert.equal(clr.thread, 'script');
+  assert.ok(r.mock.calls.some((c) => c.fn === 'WantedFullReset'));
+  assert.equal(r.mock.wantedRecords, 0);
   assert.equal((await r.state()).cards.find((c) => c.id === 'gta6_wanted').opts[0].name, '0');
   // number input card: set time 08:30 -> the clock read back in the card state
   await r.post('/api/apply?id=gta6_time_set&opt=0&value=510'); let s = await r.idle();
