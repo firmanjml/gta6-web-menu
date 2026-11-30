@@ -30,6 +30,7 @@ const A = {
   cashGate: BASE + 0xC354F30n, cashManager: BASE + 0xDCECD10n, cashEventPool: BASE + 0xC3551F8n,
   pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
   pedCreateStub: BASE + 0x8F698C0n, pedAlloc: BASE + 0x5D0100n, pedFree: BASE + 0x3A4CA0n,
+  wantedComponent: HEAP + 0x90000n,
   wantedStub: BASE + 0x8F69F60n,
 };
 const REAL_PAD_READ = 0x80053C000n;
@@ -144,6 +145,7 @@ class MockPs5 {
     for (const [addr, bytes] of PC_SIGS) this.write(addr, bytes);
     for (const [addr, bytes] of WC_SIGS) this.write(addr, bytes);
     if (o.wantedWrongSignature) this.write(WC_SIGS[0][0], Buffer.from([0xcc]));
+    if (o.wantedWrongQuerySignature) this.write(BASE + 0x5553480n, Buffer.from([0xcc]));
     if (o.wantedCaveUsed) this.write(A.wantedStub, Buffer.from([0xcc]));
     if (o.pedCreateWrongSignature) this.write(PC_SIGS[0][0], Buffer.from([0xcc]));
     if (o.pedWrongSignature) this.write(PED_SIGS[0][0], Buffer.from([0xcc]));
@@ -156,6 +158,7 @@ class MockPs5 {
     this.w32(PED_POOL_HDR + 8n, 0x400); this.w32(PED_POOL_HDR + 12n, 16);
     this.w64(PED_POOL_HDR + 0x20n, PED_CONTROLS); this.w32(PED_POOL_HDR + 0x28n, 0x80000000);
     this.w32(PED_CONTROLS + 5n * 4n, 0x800a0000);
+    if (o.wantedBadPool) this.w64(A.pedPool, 0n);
     if (!o.pedNoNearby) {
       this.w32(PED_CONTROLS + 6n * 4n, 0x800a0000); this.w32(NEAR_PED + 0x9Cn, 0x60006);
       this.write(NEAR_PED + 0x30n, Buffer.from([3])); this.setEntityPos(NEAR_PED, [PLAYER_POS[0] + 3, PLAYER_POS[1], PLAYER_POS[2]]);
@@ -250,13 +253,28 @@ class MockPs5 {
       if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('wanted reset dispatch differs');
       const player = this.u64(A.playerPed), oldStars = this.wantedStars, oldPoints = this.wantedPoints;
       if (args[1] !== player || !player) return [2n];
+      const id = this.u32(player + 0x9cn), slot = id & 0x1ffff;
+      const handle = ((this.u32(PED_CONTROLS + BigInt(slot * 4)) & 0xfffe0000) | slot) >>> 0;
+      if (args[2] !== BigInt(handle)) this.errors.push('wanted recognition query key drops pool control bits or uses component ID');
       if (this.opts.wantedMissingComponent) return [4n];
       this.calls.push({ fn: 'SetPlayerWanted', ped: player, level: 0n, flags: [1n, 1n, 1n], thread: this.thread });
-      this.wantedStars = this.wantedPoints = 0; // Ordinary clear preserves the records.
+      this.wantedStars = this.wantedPoints = 0;
+      if (!this.opts.wantedRetainRecords) this.wantedRecords = 0; // Ordinary clear also clears local snapshots.
       this.calls.push({ fn: 'WantedFullReset', thread: this.thread, native: BASE + 0x6BBAD60n });
       if (!this.opts.wantedRetainRecords) this.wantedRecords = 0;
       this.calls.push({ fn: 'WantedObservers', thread: this.thread });
-      return [this.wantedRecords ? 7n : 1n, BigInt(oldStars), BigInt(oldPoints), 0n, 0n, BigInt(this.wantedRecords), 0n, player];
+      this.calls.push({ fn: 'WantedRecognitionQuery', handle, thread: this.thread });
+      const comp = A.wantedComponent;
+      this.w64(comp + 8n, player | 3n); this.w32(comp + 0x5ef8n, 0); this.w32(comp + 0x5efcn, 0);
+      for (let i = 0; i < 3; i++) {
+        this.w32(comp + 0x56c0n + BigInt(i * 0x1e0), this.wantedRecords ? 123 : 0x1ffff);
+        this.write(comp + 0x573en + BigInt(i * 0x1e0), Buffer.from([this.opts.wantedRetainAppearance ? 1 : 0]));
+        this.write(comp + 0x579en + BigInt(i * 0x1e0), Buffer.from([this.opts.wantedRetainAppearance ? 1 : 0]));
+        this.write(comp + 0x5f81n + BigInt(i * 0x2290), Buffer.from([this.opts.wantedRetainReports ? 2 : 0]));
+      }
+      if (this.opts.wantedChangeGeneration) this.w32(PED_CONTROLS + BigInt(slot * 4), 0x800c0000);
+      const retained = this.wantedRecords | (this.opts.wantedRetainTracked ? 0x100 : 0);
+      return [retained ? 7n : 1n, BigInt(oldStars), BigInt(oldPoints), 0n, 0n, BigInt(retained), comp, player];
     }
     if (fn === A.pedCreateStub) {
       if (!this.read(fn, PC_STUB.length).equals(PC_STUB)) this.errors.push('ped creation stub bytes differ');

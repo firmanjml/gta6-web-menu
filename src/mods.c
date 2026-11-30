@@ -1278,6 +1278,20 @@ static int wanted_clear(Mod *m, uint32_t pid) {
     if (ent[0x30] != 3 || (id & 0x3e0000) != 0x60000 || (id & 0x1ffff) == 0x1ffff) {
         mods_log("  x wanted clear: invalid player identity"); return -1;
     }
+    /* Pool generations differ from the typed component ID at ped+0x9c.
+     * The recognition map keeps all upper control bits (0xfffe0000),
+     * unlike the 0x07fe0000 native handle used by ped switching. */
+    uint64_t pool=0, objects=0, controls=0; uint32_t h[2], mask=0, state=0;
+    uint32_t slot=id&0x1ffff;
+    if (rpc_read(pid,p->base+WC_POOL,&pool,8) || !pool ||
+        rpc_read(pid,pool,&objects,8) || rpc_read(pid,pool+8,h,8) ||
+        rpc_read(pid,pool+0x20,&controls,8) || rpc_read(pid,pool+0x28,&mask,4) ||
+        !objects || !controls || !mask || h[0]<sizeof ent || h[0]>0x10000 ||
+        !h[1] || h[1]>PED_MAX_CAP || slot>=h[1] || objects+(uint64_t)slot*h[0]!=player ||
+        rpc_read(pid,controls+(uint64_t)slot*4,&state,4) || (~state&mask)) {
+        mods_log("  x wanted clear: player pool invalid"); return -1;
+    }
+    uint32_t handle=(state&0xfffe0000)|slot;
     if (sizeof wanted_clear_code > WC_LIMIT - WC_CAVE ||
         ranges_overlap(cave, sizeof wanted_clear_code, p->nh_cave, NC_CAVE_LEN) ||
         ranges_overlap(cave, sizeof wanted_clear_code, p->nh_scave, SC_CAVE_LEN) ||
@@ -1294,20 +1308,46 @@ static int wanted_clear(Mod *m, uint32_t pid) {
             (ranges_overlap(cave, sizeof wanted_clear_code, s->vs_thunk, VS_THUNK_LEN) ||
              (s->pl_batch && ranges_overlap(cave, sizeof wanted_clear_code, s->pl_batch, sizeof vs_batch_code)))) return -1;
     }
-    uint64_t a[2] = {p->base, player}, out[8] = {0};
+    uint64_t a[3] = {p->base, player, handle}, out[8] = {0};
     if (vs_ensure_code(pid, cave, wanted_clear_code, sizeof wanted_clear_code, "wanted clear stub") ||
-        nc_ensure_script_hook(p, pid) || nc_call(p, pid, cave, a, 2, 8, out, 5, 1)) {
+        nc_ensure_script_hook(p, pid) || nc_call(p, pid, cave, a, 3, 8, out, 5, 1)) {
         mods_log("  x wanted clear: script call did not complete; reset unconfirmed"); return -1;
+    }
+    if (out[0]!=WC_OK && out[0]!=WC_UNCONFIRMED) {
+        mods_log("  x wanted clear: reset not verified (status %llu)",(unsigned long long)out[0]); return -1;
     }
     mods_log("  wanted reset: stars %llu -> %llu, points %llu -> %llu; stored search records remaining %llu/3",
              (unsigned long long)out[1], (unsigned long long)out[3], (unsigned long long)out[2],
-             (unsigned long long)out[4], (unsigned long long)out[5]);
-    uint64_t actual = 0;
-    if (out[0] != WC_OK || out[3] || out[4] || out[5] || out[7] != player ||
-        rpc_read(pid, p->base + WC_PLAYER, &actual, 8) || actual != player) {
+             (unsigned long long)out[4], (unsigned long long)(out[5]&0xff));
+    mods_log("  tracked recognition associations: %s", (out[5]>>8) ? "still present" : "none reported");
+    if (out[0] != WC_OK || out[3] || out[4] || out[5] || !out[6] || out[7] != player) {
         mods_log("  x wanted clear: reset not verified (status %llu)", (unsigned long long)out[0]); return -1;
     }
-    mods_log("  wanted clear: zero stars/points and empty search records verified; appearance HUD effect needs console testing");
+    /* Do not equate empty incident handles with forgotten appearance. The
+     * appearance consumers test two profile-valid bytes per region and report
+     * counts in three separate banks. These are read-only RPC checks. */
+    unsigned flags=0, reports=0; unsigned char rec[0xe0], count;
+    for (unsigned i=0; i<3; i++) {
+        uint32_t incident=0;
+        if (rpc_read(pid,out[6]+0x56c0+i*0x1e0,rec,sizeof rec) ||
+            rpc_read(pid,out[6]+0x5f81+i*0x2290,&count,1)) {
+            mods_log("  x wanted clear: recognition readback unreadable"); return -1;
+        }
+        memcpy(&incident,rec,4);
+        if (incident!=0x1ffff) { mods_log("  x wanted clear: search record changed during readback"); return -1; }
+        flags+=(rec[0x7e]!=0)+(rec[0xde]!=0); reports+=count;
+    }
+    mods_log("  local appearance flags remaining %u/6; witness reports %u",flags,reports);
+    uint64_t actual=0, owner=0, live_pool=0; uint32_t live_state=0, wanted[2];
+    if (flags || reports || rpc_read(pid,out[6]+8,&owner,8) || (owner&~15ULL)!=player ||
+        rpc_read(pid,out[6]+0x5ef8,wanted,8) || wanted[0] || wanted[1] ||
+        rpc_read(pid,p->base+WC_POOL,&live_pool,8) || live_pool!=pool ||
+        rpc_read(pid,controls+(uint64_t)slot*4,&live_state,4) ||
+        (~live_state&mask) || ((live_state&0xfffe0000)|slot)!=handle ||
+        rpc_read(pid,p->base+WC_PLAYER,&actual,8) || actual!=player) {
+        mods_log("  x wanted clear: recognition reset not verified after readback"); return -1;
+    }
+    mods_log("  wanted clear: zero stars/points, empty search records verified; local appearance/report state clear and tracked lookup empty; appearance HUD effect needs console testing");
     return 0;
 }
 

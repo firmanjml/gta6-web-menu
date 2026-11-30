@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 trap 'rm -f wanted-clear.o wanted-clear.bin' EXIT
-gcc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables \
+gcc -Oz -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -fcf-protection=none -mabi=sysv -mgeneral-regs-only -mno-red-zone -fno-jump-tables -fno-pic -c wanted-clear.c -o wanted-clear.o
 if objdump -r wanted-clear.o | grep -q 'R_X86'; then echo 'Relocations in wanted clear stub'; exit 1; fi
 if objdump -d wanted-clear.o | grep -q '%rip'; then echo 'RIP-relative data in wanted clear stub'; exit 1; fi

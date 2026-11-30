@@ -57,7 +57,9 @@ test('wanted None: clear stored search records even when stars were already zero
   const scratch = Buffer.from('1234567890abcdef'.repeat(6), 'hex');
   r.mock.write(A.mailbox + 0x90n, scratch);
   await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
-  assert.deepEqual(names(r.mock), ['SetPlayerWanted', 'WantedFullReset', 'WantedObservers']);
+  assert.deepEqual(names(r.mock), ['SetPlayerWanted', 'WantedFullReset', 'WantedObservers', 'WantedRecognitionQuery']);
+  assert.ok(s.log.some((l) => /local appearance flags remaining 0\/6; witness reports 0/.test(l.t)));
+  assert.ok(s.log.some((l) => /tracked recognition associations: none reported/.test(l.t)));
   assert.equal(r.mock.wantedRecords, 0); assert.equal(r.mock.u64(A.got), pad, 'no pad hook needed');
   assert.ok(r.mock.read(A.mailbox + 0x90n, scratch.length).equals(scratch));
   assert.ok(s.log.some((l) => /empty search records verified/.test(l.t)));
@@ -66,7 +68,7 @@ test('wanted None: clear stored search records even when stars were already zero
 });
 
 test('wanted None: signature mismatch, missing player and occupied cave refuse without game calls', async () => {
-  for (const flag of ['wantedWrongSignature', 'noPlayer', 'wantedCaveUsed']) {
+  for (const flag of ['wantedWrongSignature', 'wantedWrongQuerySignature', 'wantedBadPool', 'noPlayer', 'wantedCaveUsed']) {
     const r = await rig({ [flag]: true }); await r.connect();
     await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
     assert.equal(r.mock.writes, 0); assert.deepEqual(r.mock.calls, []);
@@ -82,6 +84,22 @@ test('wanted None: retained records or missing component never report a verified
     assert.ok(s.log.some((l) => /reset not verified/.test(l.t)));
     assert.ok(!s.log.some((l) => /empty search records verified/.test(l.t)));
     assert.equal(r.mock.wantedRecords, 3); assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
+test('wanted None: retained local appearance, witness reports, tracked recognition or recycled identity fail verification', async () => {
+  for (const [flag, message] of [
+    ['wantedRetainAppearance', /local appearance flags remaining 6\/6/],
+    ['wantedRetainReports', /witness reports 6/],
+    ['wantedRetainTracked', /tracked recognition associations: still present/],
+    ['wantedChangeGeneration', /recognition reset not verified after readback/],
+  ]) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_wanted&opt=0'); const s = await r.idle();
+    assert.ok(s.log.some((l) => message.test(l.t)), flag);
+    assert.ok(s.log.some((l) => /Failed/.test(l.t)), flag);
+    assert.ok(!s.log.some((l) => /empty search records verified/.test(l.t)), flag);
+    assert.deepEqual(r.mock.errors, []); await r.stop();
   }
 });
 
@@ -149,8 +167,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-wanted1');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-wanted1.')));
+  assert.equal(s.app.version, '0.3.0-exp-wanted2');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-wanted2.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');

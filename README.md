@@ -99,7 +99,7 @@ The user has confirmed selected-model spawning works on their console. Some mode
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
 - **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
-- **Wanted level → None and appearance recognition:** the earlier setter could leave red/search state. Ghidra analysis found that its zero path preserves three stored search snapshots. The source now combines it with native `0x6BBAD60`'s non-preserving reset and observer cleanup on the script thread, then verifies zero stars/points and empty snapshot handles. The visible “Appearance seen” effect still needs console testing; no ELF was built for this change. See [the evidence and test limits](docs/wanted-clear-analysis.md).
+- **Wanted level → None and appearance recognition:** Ghidra tracing confirms that ordinary zero already clears local appearance snapshots; the additional observer cleanup deletes tracked recognition associations. The guarded source experiment now checks the engine's association lookup, six local profile flags, three witness-report banks, and zero stars/points. The visible “Appearance seen” behavior still needs console testing; no ELF was built for this change. See [the evidence and test limits](docs/wanted-clear-analysis.md).
 
 ## Options from Live Mods
 
@@ -179,7 +179,7 @@ Save your game first. Keep a way to send payloads ready. Do each step only if th
 
 1. **Payload starts.** Game in story mode, ps5debug-NG loaded, send the ELF. Expect a notification with the address. Open the page. *Fail: no notification, or the page does not load.*
 2. **Connect is read-only.** The header should say "Connected · game running · FW 10.xx" with no version warning. *Fail: "unsupported game version" (wrong build: stop here) or "ps5debug is running but the game is not".*
-3. **A known-good card.** Press Wanted level ★, then None. The star options use the existing native path; None now uses the stronger, separately guarded search reset described above. Read its log and test appearance recognition separately. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
+3. **A known-good card.** Press Wanted level ★, then None. The star options use the existing native path; None now uses the separately guarded recognition reset described above. Read its log and test appearance recognition separately. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
 4. **First spawn.** On foot, in an open area, pick **Sanchez** (one of Basic Menu's quick spawns) and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
 5. **Repeat and release.** Spawn two more different vehicles. Each should load and appear; the earlier ones stay.
 6. **Timeout path.** Open the pause menu, press Spawn. Expect "The game did not run the call". Unpause, spawn again: it should work.

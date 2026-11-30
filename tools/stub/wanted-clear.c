@@ -1,9 +1,11 @@
-/* One script visit, under the game's recursive native lock. Normal wanted-zero
- * retains three search snapshots; native 6BBAD60 follows the non-preserving
- * reset path. Use the native for its own validation/notification, then the
- * observer helper seen in the game's lower-wanted cheat. No direct state writes.
- * args: base, expected player. ret: status, old stars/points, new stars/points,
- * nonempty snapshot handles, reserved, actual player pointer. */
+/* One script visit under the recursive native lock. Both reset branches clear
+ * local appearance data. The full native also blanks snapshot bookkeeping;
+ * observer cleanup erases tracked recognition associations. WC_REMEMBERS checks
+ * those associations afterward. No direct game-state writes.
+ * args: base, expected player, recognition map key (full upper control bits).
+ * ret: status, old stars/points, new stars/points, retained snapshot count
+ * (bit 8 = tracked association present), component pointer, actual player.
+ */
 #include "../../src/wanted_clear.h"
 typedef unsigned long long u64;
 typedef unsigned int u32;
@@ -12,7 +14,7 @@ typedef struct { u64 *args,*ret; u32 nargs,nret; } Ctx;
 void stub(Ctx *ctx) {
     u64 *a=ctx->args,*r=ctx->ret,base=a[0];
     ((void (*)(u64))(base+WC_LOCK_FN))(base+WC_LOCK);
-    u64 player=*(u64 *)(base+WC_PLAYER), comp=0, ref[2]={0};
+    u64 player=*(u64 *)(base+WC_PLAYER), comp=0, ref[2];
     r[0]=WC_CHANGED_PLAYER; r[7]=player;
     if (!player || player!=a[1]) goto done;
     u32 id=*(u32 *)(player+0x9c);
@@ -20,6 +22,7 @@ void stub(Ctx *ctx) {
     if (*(u8 *)(player+0x30)!=3 || (id&0x3e0000)!=0x60000 || (id&0x1ffff)==0x1ffff) goto done;
     comp=((u64 (*)(u32))(base+WC_COMPONENT))(id); r[0]=WC_NO_COMPONENT;
     if (!comp || (*(u64 *)(comp+8)&~15ULL)!=player) goto done;
+    /* The recovered constructor writes all 16 reference bytes. */
     ((void (*)(u64,u64 *,int))(base+WC_REFERENCE))(player,ref,2);
     r[0]=WC_BAD_REFERENCE;
     if (((u64 (*)(u64 *))(base+WC_RESOLVE))(ref)!=player) goto done;
@@ -33,7 +36,11 @@ void stub(Ctx *ctx) {
     if (r[7]!=player) goto done;
     ((void (*)(u64,int))(base+WC_OBSERVERS))(player,1);
     r[3]=*(u32 *)(comp+0x5efc); r[4]=*(u32 *)(comp+0x5ef8);
-    r[5]=(*(u32 *)(comp+0x56c0)!=0x1ffff)+(*(u32 *)(comp+0x58a0)!=0x1ffff)+(*(u32 *)(comp+0x5a80)!=0x1ffff);
+    u32 retained=0;
+    for (u32 i=0; i<3; i++)
+        retained+=(*(u32 *)(comp+0x56c0+i*0x1e0)!=0x1ffff);
+    r[5]=retained | ((u32)((u8 (*)(u32))(base+WC_REMEMBERS))((u32)a[2]) << 8);
+    r[6]=comp;
     r[0]=(r[3]|r[4]|r[5]) ? WC_UNCONFIRMED : WC_OK;
 done:
     ((void (*)(u64))(base+WC_UNLOCK_FN))(base+WC_LOCK);
