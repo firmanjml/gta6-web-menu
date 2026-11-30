@@ -1,6 +1,6 @@
-# Experimental existing-ped switch
+# Existing-ped switch
 
-This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. This original nearby action does not create models. The subsequent separate **Ped Models** picker uses a raw creation queue and then this same guarded swap; see [ped-model-creation.md](ped-model-creation.md). The user has since confirmed that the nearby swap and selected-model spawning work well on their console. In `0.3.0-exp-pedmodels2`, both ped actions and original-character return are under **Player**; **Experimental** retains cash redraw.
+This branch adds **Experimental** to the index page's main menu, containing cash redraw and two character actions. It implements the user's alternative of changing player to a ped: it switches to an existing nearby ped. This original nearby action does not create models. The subsequent separate **Ped Models** picker uses a raw creation queue and then this same guarded swap; see [ped-model-creation.md](ped-model-creation.md). The user has since confirmed that the nearby swap and selected-model spawning work well on their console. In `0.3.0-exp-pedmodels2`, both ped actions and original-character return are under **Player**; **Money** now contains cash redraw. The definitions are in `defs/player_actions.json`; the Experimental menu was removed at the user's request.
 
 The eboot identity and detailed creation defects are recorded in [ped-crash-analysis.md](ped-crash-analysis.md). The old five-slot CREATE_PED path is disabled even if a caller loads its historical definitions manually.
 
@@ -29,7 +29,7 @@ The original pointer, handle and PID are remembered before first dispatch, inclu
 
 ## Results and limits
 
-The action row retains a readable result, including `Player changed (experimental)`, `Original character restored`, missing target/components, helper mismatch or incomplete call. Detailed status codes are logged: 1 success, 2 changed current player, 3 missing pool, 4 stale identity, 5 component refusal, 6 invalid reference, 7 native rejection, 8 vehicle refusal. Component refusal detail identifies which check failed (1–5 current player, 9–13 target).
+The action row retains a readable result, including `Player changed`, `Original character restored`, missing target/components, helper mismatch or incomplete call. Detailed status codes are logged: 1 success, 2 changed current player, 3 missing pool, 4 stale identity, 5 component refusal, 6 invalid reference, 7 native rejection, 8 vehicle refusal. Component refusal detail identifies which check failed (1–5 current player, 9–13 target).
 
 The game may still crash or behave incorrectly after a successful switch: mission state, ownership, cameras, inventory, actor roles and other deeper model assumptions are not fully recovered. Native-lock protection and pool checks reduce specific risks; they are not a claim of console safety. No game process was executed during development.
 
@@ -55,4 +55,4 @@ make test
 make ps5 PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk
 ```
 
-For console testing: save first, start supported story mode, connect, stand on foot near a person, run **Player → Become a nearby ped**, inspect the result and Log, then try **Return to original character** while the original still exists. Test cash independently by writing under Money then pressing **Experimental → Cash redraw**. Do not infer HUD behavior from mailbox completion alone.
+For console testing: save first, start supported story mode, connect, stand on foot near a person, run **Player → Become a nearby ped**, inspect the result and Log, then try **Return to original character** while the original still exists. Test cash independently by writing under Money then pressing **Money → Cash redraw**. Do not infer HUD behavior from mailbox completion alone.

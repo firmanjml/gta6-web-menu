@@ -1,5 +1,5 @@
 {
- "_about": "Experimental raw creation queue recovered from this eboot. The script VM CREATE_PED wrapper is not called. Model names and hashes: XeMo (gta6-native-db). The returned entity is validated and passed to the existing guarded swap.",
+ "_about": "Raw creation queue recovered from this eboot. The script VM CREATE_PED wrapper is not called. Model names and hashes: XeMo (gta6-native-db). The returned entity is validated and passed to the existing guarded swap.",
  "extends": "PPSA38500",
  "version": "01.002.001",
  "credits": [
@@ -13,7 +13,7 @@
    "type": "pspawn",
    "category": "Player",
    "description": "Load a selected model, queue a new ped using the recovered creation descriptor, wait for its entity callback, then validate and switch the current player.",
-   "hint_en": "Pick a person or animal, then Spawn & become. Use on foot. This creation path is experimental; some models cannot support the player swap.",
+   "hint_en": "Pick a person or animal, then Spawn & become. Use on foot. Some models cannot support the player swap.",
    "timeout_ms": 6000,
    "onionhen": [],
    "peds": [

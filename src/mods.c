@@ -36,6 +36,7 @@ void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
 static int cash_redraw(Mod *m, uint32_t pid, int bindings);
 static int wanted_clear(Mod *m, uint32_t pid);
+static int weapon_give(Mod *m, uint32_t pid, uint32_t item);
 static int ped_switch(Mod *m, uint32_t pid, int restore);
 static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selected);
 const unsigned char *mods_vs_batch(int *len);
@@ -486,6 +487,10 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
     const char *sn[8]; uint64_t sv[8][4]; int ns = 0;
     for (int i = 0; i < o->nns; i++) {
         NStep *st = &o->ns[i]; uint64_t a[16]; int na = 0;
+        if (st->special && !strcmp(st->special, "weapon_give")) {
+            if (weapon_give(m, pid, (uint32_t)st->sval) != 0) return -1;
+            continue;
+        }
         if (st->special && !strcmp(st->special, "wanted_clear")) {
             if (wanted_clear(m, pid) != 0) return -1;
             continue;
@@ -946,11 +951,11 @@ static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selecte
              (s->pl_batch && ranges_overlap(cave, sizeof ped_switch_code, s->pl_batch, sizeof vs_batch_code))))
             return ped_result(m, "Ped/spawner stub overlap", 0);
     }
-    if (vs_ensure_code(pid, cave, ped_switch_code, sizeof ped_switch_code, "experimental ped stub") || nc_ensure_script_hook(p, pid))
+    if (vs_ensure_code(pid, cave, ped_switch_code, sizeof ped_switch_code, "ped switch stub") || nc_ensure_script_hook(p, pid))
         return ped_result(m, "Ped hook not installed", 0);
     for (int i = 0; i < npick; i++) {
         uint64_t a[4] = {p->base, pick[i].handle, player, pick[i].ptr}, out[8] = {0};
-        mods_log("  experimental ped target handle %X (%s), flags 0 0 0", pick[i].handle, restore ? "original" : "nearby");
+        mods_log("  ped target handle %X (%s), flags 0 0 0", pick[i].handle, restore ? "original" : "nearby");
         /* Remember before dispatch too: an uncertain timeout can complete later.
          * A rejected attempt leaves restore reporting "Already original". */
         if (!restore && (!p->ped_original || p->ped_pid != pid)) {
@@ -961,7 +966,7 @@ static int ped_switch_target(Mod *m, uint32_t pid, int restore, uint64_t selecte
             uint64_t actual = 0;
             if (rpc_read(pid, p->base + PED_PLAYER, &actual, 8) || actual != pick[i].ptr)
                 return ped_result(m, "Player change unconfirmed", 0);
-            return ped_result(m, restore ? "Original character restored" : "Player changed (experimental)", 1);
+            return ped_result(m, restore ? "Original character restored" : "Player changed", 1);
         }
         mods_log("  ped refused: status %llu, detail %llu", (unsigned long long)out[0], (unsigned long long)out[5]);
         if (out[0] == PED_COMPONENTS || out[0] == PED_STALE || out[0] == PED_IN_VEHICLE) continue;
@@ -1351,6 +1356,80 @@ static int wanted_clear(Mod *m, uint32_t pid) {
     return 0;
 }
 
+#include "weapon_give.h"
+#include "weapon_give_signatures.h"
+#include "stub_weapon_give.h"
+
+static int weapon_result(Mod *m, const char *text, int ok) {
+    snprintf(m->rtext,sizeof m->rtext,"%s",text); m->status=ST_ON;
+    mods_log("  weapon: %s",text); return ok ? 0 : -1;
+}
+
+static int weapon_give(Mod *m, uint32_t pid, uint32_t item) {
+    Pack *p=m->pack;
+    if (p->verified!=1 || !p->has_nh || !p->nh_shook || !p->nh_scave)
+        return weapon_result(m,"Build not verified",0);
+    unsigned char sig[24],ent[0xa0]; uint64_t player=0; uint32_t id=0;
+    for (unsigned i=0; i<sizeof weapon_give_signatures/sizeof weapon_give_signatures[0]; i++)
+        if (rpc_read(pid,p->base+weapon_give_signatures[i].off,sig,24) || memcmp(sig,weapon_give_signatures[i].bytes,24))
+            return weapon_result(m,"Helper signature mismatch",0);
+    if (rpc_read(pid,p->base+WG_PLAYER,&player,8) || !player || rpc_read(pid,player,ent,sizeof ent))
+        return weapon_result(m,"No player in story mode",0);
+    memcpy(&id,ent+0x9c,4);
+    if (ent[0x30]!=3 || (id&0x3e0000)!=0x60000 || (id&0x1ffff)==0x1ffff)
+        return weapon_result(m,"Invalid player identity",0);
+    uint64_t table=0; uint32_t count=0,lo=0,hi;
+    if (rpc_read(pid,p->base+WG_TABLE,&table,8) || !table || rpc_read(pid,p->base+WG_COUNT,&count,4) || !count || count>8192)
+        return weapon_result(m,"Item table unavailable",0);
+    hi=count;
+    while (lo<hi) {
+        uint32_t mid=lo+(hi-lo)/2,key=0;
+        if (rpc_read(pid,table+(uint64_t)mid*24,&key,4)) return weapon_result(m,"Item table unreadable",0);
+        if (key<item) lo=mid+1; else hi=mid;
+    }
+    unsigned char row[24]; uint32_t key=0; uint64_t entries=0; uint16_t nentries=0;
+    if (lo>=count) return weapon_result(m,"Weapon not in give table",0);
+    if (rpc_read(pid,table+(uint64_t)lo*24,row,sizeof row)) return weapon_result(m,"Item table unreadable",0);
+    memcpy(&key,row,4); memcpy(&entries,row+8,8); memcpy(&nentries,row+16,2);
+    if (key!=item || !entries || !nentries) return weapon_result(m,"Weapon not in give table",0);
+    uint64_t cave=p->base+WG_CAVE;
+    if (sizeof weapon_give_code>WG_LIMIT-WG_CAVE ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->nh_cave,NC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->nh_scave,SC_CAVE_LEN) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+PED_CAVE,sizeof ped_switch_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+PC_CAVE,sizeof ped_create_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+WC_CAVE,sizeof wanted_clear_code) ||
+        ranges_overlap(cave,sizeof weapon_give_code,p->base+CASH_BINDINGS_CAVE,sizeof cash_bindings_code) ||
+        (p->cash_refresh && ranges_overlap(cave,sizeof weapon_give_code,
+            p->base+parse_hex_u64(json_str(p->cash_refresh,"cave","0")),sizeof cash_refresh_code)))
+        return weapon_result(m,"Weapon stub overlap",0);
+    for (int i=0; i<g_nmods; i++) {
+        Mod *s=&g_mods[i];
+        if (s->pack==p && s->type==MT_VSPAWN &&
+            (ranges_overlap(cave,sizeof weapon_give_code,s->vs_thunk,VS_THUNK_LEN) ||
+             (s->pl_batch && ranges_overlap(cave,sizeof weapon_give_code,s->pl_batch,sizeof vs_batch_code))))
+            return weapon_result(m,"Weapon stub overlap",0);
+    }
+    uint64_t args[3]={p->base,player,item},out[6]={0},actual=0;
+    snprintf(m->rtext,sizeof m->rtext,"Requesting...");
+    if (vs_ensure_code(pid,cave,weapon_give_code,sizeof weapon_give_code,"weapon grant stub") ||
+        nc_ensure_script_hook(p,pid) || nc_call(p,pid,cave,args,3,6,out,5,1))
+        return weapon_result(m,"Request unconfirmed; see log",0);
+    mods_log("  weapon item %08X: status %llu, transaction %08X, failure sentinel %08X",item,
+        (unsigned long long)out[0],(unsigned)(uint32_t)out[2],(unsigned)(uint32_t)out[3]);
+    if (out[0]==WG_ACCEPTED && out[1]==item && out[2]!=out[3] && out[4]==player && out[5] &&
+        !rpc_read(pid,p->base+WG_PLAYER,&actual,8) && actual==player) {
+        mods_log("  inventory request accepted; check the weapon wheel. Possession/equipping is not verified.");
+        return weapon_result(m,"Request accepted",1);
+    }
+    const char *reason=out[0]==WG_NO_INVENTORY ? "No character inventory" :
+        out[0]==WG_INVALID_INVENTORY ? "Inventory identity invalid" :
+        out[0]==WG_NOT_READY ? "Inventory not ready" :
+        out[0]==WG_UNKNOWN_ITEM ? "Weapon not in give table" :
+        out[0]==WG_REJECTED ? "Game rejected request" : "Request not verified";
+    return weapon_result(m,reason,0);
+}
+
 /* ---------- invitem: كمية عنصر في مخزون اللاعب (الكاش والمخزن في GTA VI) ----------
  * العنصر يتعرّف من جدول العناصر العام: G=[item_table]، الجدول=[G+0xB0]، العدد=u16 [G+0xB8]، 0x20 لكل مدخل {u32 hash,...}.
  * الـ instance نلقاه بنقطة تنفيذ مؤقتة على hook (داخل callback الجمع): r14 = مدخل العنصر+8، وr10 = الـ instance.
@@ -1444,7 +1523,7 @@ void mod_refresh(Mod *m, uint32_t pid) {
         break; }
     case MT_VSPAWN: case MT_PSPAWN: m->status = ST_NA; break;   /* the result of the last spawn is in vs_result */
     case MT_NCALL:   /* most calls have no readable state; "read" names a read-only probe */
-        if (m->rkind && !strcmp(m->rkind, "experimental")) break; /* explicit action result, retained for the UI */
+        if (m->rkind && !strcmp(m->rkind, "action")) break; /* explicit action result, retained for the UI */
         m->status = ST_NA; m->rtext[0] = 0;
         if (m->rkind && !strcmp(m->rkind, "clock")) m->status = clock_state(pid, m->rtext, sizeof m->rtext);
         else if (m->rkind && !strcmp(m->rkind, "stamina")) {

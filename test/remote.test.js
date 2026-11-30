@@ -31,7 +31,7 @@ async function rig(opts = {}, existingMock = null) {
   const mock = existingMock || new MockPs5({ models: MODELS, ...opts });
   if (!existingMock) await mock.listen();
   const port = await freePort();
-  const proc = spawn(BIN, ['127.0.0.1', String(port)], { env: { ...process.env, GTA6_DEBUG_PORT: String(mock.port), ...(opts.experimental === false ? {} : { GTA6_EXPERIMENTAL: '1' }) }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(BIN, ['127.0.0.1', String(port)], { env: { ...process.env, GTA6_DEBUG_PORT: String(mock.port) }, stdio: ['ignore', 'ignore', 'pipe'] });
   let log = ''; proc.stderr.on('data', (d) => { log += d; });
   const url = `http://127.0.0.1:${port}`;
   const r = {
@@ -50,6 +50,51 @@ async function rig(opts = {}, existingMock = null) {
   return r;
 }
 const names = (mock) => mock.calls.map((c) => c.fn);
+
+test('weapon menu: 26 searchable choices; one selected item request runs on script thread and preserves scratch', async () => {
+  const r = await rig(); const initial = await r.connect();
+  const card = initial.cards.find((c) => c.id === 'gta6_give_weapon');
+  assert.equal(card.cat, 'Weapons'); assert.equal(card.name, 'Give weapon'); assert.equal(card.searchable, 1);
+  assert.equal(card.opts.length, 26); assert.ok(card.opts.every((o) => o.item.startsWith('weapon_') && o.group));
+  const option = card.opts.find((o) => o.item === 'weapon_pistol_military');
+  const pad = r.mock.u64(A.got), scratch = Buffer.from('ab'.repeat(48), 'hex');
+  r.mock.write(A.mailbox + 0x90n, scratch);
+  await r.post(`/api/apply?id=gta6_give_weapon&opt=${option.k}&value=999999999`); const done = await r.idle();
+  assert.deepEqual(r.mock.calls, [{ fn: 'GiveWeaponItem', item: 0xd5dc4865, tag: 0x066532dd, thread: 'script' }]);
+  assert.equal(done.cards.find((c) => c.id === card.id).text, 'Request accepted');
+  assert.ok(done.log.some((l) => /Possession\/equipping is not verified/.test(l.t)));
+  assert.ok(r.mock.read(A.mailbox + 0x90n, 48).equals(scratch)); assert.equal(r.mock.u64(A.got), pad);
+  assert.equal((await r.post('/api/apply?id=gta6_give_weapon&opt=999')).status, 400);
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
+test('weapon menu: wrong helper, occupied code, missing table or player refuse before writes', async () => {
+  for (const flag of ['weaponWrongSignature', 'weaponCaveUsed', 'weaponMissingTable', 'weaponUnknownItem', 'noPlayer', 'wrongBuild']) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
+    assert.equal(r.mock.writes, 0, flag); assert.deepEqual(r.mock.calls, []);
+    assert.ok(s.log.some((l) => /Failed/.test(l.t)), flag); await r.stop();
+  }
+});
+
+test('weapon menu: unavailable inventory and game rejection never show accepted', async () => {
+  for (const [flag, text] of [['weaponMissingInventory', 'No character inventory'], ['weaponNotReady', 'Inventory not ready'], ['weaponReject', 'Game rejected request']]) {
+    const r = await rig({ [flag]: true }); await r.connect();
+    await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
+    assert.equal(s.cards.find((c) => c.id === 'gta6_give_weapon').text, text);
+    assert.ok(s.log.some((l) => /Failed/.test(l.t))); assert.ok(!s.log.some((l) => /Request accepted/.test(l.t)));
+    assert.equal(r.mock.calls.length, flag === 'weaponReject' ? 1 : 0);
+    assert.deepEqual(r.mock.errors, []); await r.stop();
+  }
+});
+
+test('weapon menu: script timeout stays unconfirmed; retry submits only once', async () => {
+  const r = await rig(); await r.connect(); r.mock.scriptsRunning = false;
+  await r.post('/api/apply?id=gta6_give_weapon&opt=0'); const s = await r.idle();
+  assert.ok(s.log.some((l) => /Request unconfirmed/.test(l.t))); assert.deepEqual(r.mock.calls, []);
+  r.mock.scriptsRunning = true; await r.post('/api/apply?id=gta6_give_weapon&opt=0'); await r.idle();
+  assert.equal(r.mock.calls.length, 1); assert.deepEqual(r.mock.errors, []); await r.stop();
+});
 
 test('wanted None: clear stored search records even when stars were already zero; keep streaming scratch intact', async () => {
   const r = await rig(); await r.connect(); const pad = r.mock.u64(A.got);
@@ -113,10 +158,10 @@ test('wanted None: script timeout does not claim success or clear records; retry
   assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
-test('manual cash redraw: discoverable Experimental action, script thread only, repeatable without changing quantities', async () => {
+test('manual cash redraw: discoverable Money action, script thread only, repeatable without changing quantities', async () => {
   const r = await rig(); const s = await r.connect();
   const card = s.cards.find((c) => c.id === 'gta6_cash_redraw');
-  assert.equal(card.name, 'Cash redraw'); assert.equal(card.cat, 'Experimental');
+  assert.equal(card.name, 'Cash redraw'); assert.equal(card.cat, 'Money');
   assert.equal(card.opts.length, 2); assert.equal(card.opts[0].name, 'Run');
   assert.equal(card.opts[1].name, 'Event only'); assert.ok(!card.input);
   assert.ok(!names(r.mock).includes('CashRedraw'), 'connecting must not redraw');
@@ -167,8 +212,8 @@ test('connect: reads only, confirms the game build, reports ps5debug-NG and firm
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-wanted2');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-wanted2.')));
+  assert.equal(s.app.version, '0.3.0-weapons1');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-weapons1.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');
@@ -443,9 +488,10 @@ test('a second instance on the same port replaces the first (payload sent twice)
 });
 
 // ---------- experimental switch to an existing nearby ped ----------
-test('experimental actions and the complete ped catalog are available by default', async () => {
-  const r = await rig({ experimental: false }); const s = await r.connect();
-  assert.equal(s.cards.find((c) => c.id === 'gta6_cash_redraw').cat, 'Experimental');
+test('player actions, Money redraw and the ped catalog are available without an Experimental menu', async () => {
+  const r = await rig(); const s = await r.connect();
+  assert.equal(s.cards.find((c) => c.id === 'gta6_cash_redraw').cat, 'Money');
+  assert.ok(s.cards.every((c) => c.cat !== 'Experimental'));
   for (const id of ['gta6_ped_spawn', 'gta6_ped_nearby', 'gta6_ped_restore']) assert.equal(s.cards.find((c) => c.id === id).cat, 'Player');
   assert.equal(s.cards.find((c) => c.type === 'pspawn').nveh, 610);
   const catalog = await r.get('/api/vehicles');
@@ -511,7 +557,7 @@ test('ped creation callback timeout does not switch or reuse its result storage'
 test('nearby switch uses script stub, confirms actual player and restores original', async () => {
   const r = await rig(); await r.connect(); const before = r.mock.u64(A.playerPed), pad = r.mock.u64(A.got);
   await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); let s = await r.idle();
-  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed (experimental)');
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed');
   assert.notEqual(r.mock.u64(A.playerPed), before); assert.equal(r.mock.u64(A.got), pad);
   assert.equal(r.mock.calls.filter((c) => c.fn === 'PedSwitch').length, 1);
   assert.equal(r.mock.calls.find((c) => c.fn === 'PedSwitch').thread, 'script');
@@ -580,7 +626,7 @@ test('paused script dispatch times out without switching; retry works', async ()
   assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Ped call did not complete');
   assert.equal(r.mock.u64(A.playerPed), before);
   r.mock.scriptsRunning = true; await r.post('/api/apply?id=gta6_ped_nearby&opt=0'); s = await r.idle();
-  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed (experimental)');
+  assert.equal(s.cards.find((c) => c.id === 'gta6_ped_nearby').text, 'Player changed');
   assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 

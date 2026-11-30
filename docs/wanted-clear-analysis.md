@@ -2,7 +2,7 @@
 
 The requested behavior is a one-time removal of the current wanted state and its remembered recognition/search state, so merely being seen again does not revive the old pursuit. Future offenses can still produce wanted levels. The relationship between this state and the exact visible “Appearance seen” label remains unconfirmed on console.
 
-**No PS5 ELF was built.** The source identifies itself as `0.3.0-exp-wanted2`; existing ELF files retain their previous implementation. This revision adds evidence-based recognition readback to the guarded reset rather than treating zero stars or empty incident handles as proof of forgotten appearance.
+The original source-only investigation identified itself as `0.3.0-exp-wanted2`. The subsequent user-authorized `0.3.0-weapons1` testing ELF includes these wanted-clear changes. This revision adds evidence-based recognition readback to the guarded reset rather than treating zero stars or empty incident handles as proof of forgotten appearance.
 
 ## Evidence and correction
 

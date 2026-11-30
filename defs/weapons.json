@@ -1,0 +1,332 @@
+{
+ "_about": "Inventory item hashes from Basic Menu ItemNames.h; display labels cross-referenced with the native DB. These are weapon_* items, not WEAPONSPEC/WEAPONKIT/weaponrecipe hashes. Engine readiness and live give-table membership are checked before granting. See docs/weapon-menu.md.",
+ "extends": "PPSA38500",
+ "version": "01.002.001",
+ "mods": [
+  {
+   "id": "gta6_give_weapon",
+   "name": "Give weapon",
+   "type": "ncall",
+   "category": "Weapons",
+   "description": "Weapon inventory grant requests.",
+   "hint_en": "Choose a weapon to request it once. Inventory must be ready. An accepted request still needs checking in the weapon wheel.",
+   "read": "action",
+   "searchable": true,
+   "options": [
+    {
+     "name": "Baseball bat",
+     "item": "weapon_melee_bat",
+     "hash": "9F870712",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2676426514
+      }
+     ]
+    },
+    {
+     "name": "Baton",
+     "item": "weapon_melee_baton",
+     "hash": "42E64E68",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1122389608
+      }
+     ]
+    },
+    {
+     "name": "Brass knuckles",
+     "item": "weapon_melee_knuckle",
+     "hash": "A219CC0B",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2719599627
+      }
+     ]
+    },
+    {
+     "name": "Golf club",
+     "item": "weapon_melee_golfclub",
+     "hash": "389A13C6",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 949621702
+      }
+     ]
+    },
+    {
+     "name": "Hammer",
+     "item": "weapon_melee_hammer",
+     "hash": "EE655336",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3999617846
+      }
+     ]
+    },
+    {
+     "name": "Knife",
+     "item": "weapon_melee_knife",
+     "hash": "DB21AC8C",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3676417164
+      }
+     ]
+    },
+    {
+     "name": "Machete",
+     "item": "weapon_melee_machete",
+     "hash": "28950C71",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 680856689
+      }
+     ]
+    },
+    {
+     "name": "Pool cue",
+     "item": "weapon_melee_poolcue",
+     "hash": "252AA32C",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 623551276
+      }
+     ]
+    },
+    {
+     "name": "Sledgehammer",
+     "item": "weapon_melee_sledgehammer",
+     "hash": "E5A93A13",
+     "group": "Melee",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3853072915
+      }
+     ]
+    },
+    {
+     "name": "Duke 1922",
+     "item": "weapon_pistol_service",
+     "hash": "62FDA717",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1660790551
+      }
+     ]
+    },
+    {
+     "name": "Girardi ES9",
+     "item": "weapon_pistol_military",
+     "hash": "D5DC4865",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3587983461
+      }
+     ]
+    },
+    {
+     "name": "Klose K17",
+     "item": "weapon_pistol_polymer",
+     "hash": "63573CFA",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1666661626
+      }
+     ]
+    },
+    {
+     "name": "Schlamm DRX",
+     "item": "weapon_pistol_tactical",
+     "hash": "20BEE50F",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 549381391
+      }
+     ]
+    },
+    {
+     "name": "Scorpio Nipper .38",
+     "item": "weapon_pistol_civilian",
+     "hash": "809294A5",
+     "group": "Pistols",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2157089957
+      }
+     ]
+    },
+    {
+     "name": "Duke 556",
+     "item": "weapon_autorifle_carbine",
+     "hash": "90B5D44C",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2427835468
+      }
+     ]
+    },
+    {
+     "name": "Hawk & Little Mediator",
+     "item": "weapon_tacrifle_carbine",
+     "hash": "ABAAB924",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2880092452
+      }
+     ]
+    },
+    {
+     "name": "Hillinger M306",
+     "item": "weapon_tacrifle_marksman",
+     "hash": "26CE0483",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 651035779
+      }
+     ]
+    },
+    {
+     "name": "Wortham W-14",
+     "item": "weapon_tacrifle_hunting",
+     "hash": "DA6EA1DD",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 3664683485
+      }
+     ]
+    },
+    {
+     "name": "Wortham W-22",
+     "item": "weapon_tacrifle_sporting",
+     "hash": "1EF1556B",
+     "group": "Rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 519132523
+      }
+     ]
+    },
+    {
+     "name": "Fortune & Son Moreland 850",
+     "item": "weapon_shotgun_pumpaction",
+     "hash": "24690BAA",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 610864042
+      }
+     ]
+    },
+    {
+     "name": "Girardi AZ1200",
+     "item": "weapon_shotgun_semiauto",
+     "hash": "6D9BB970",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1838922096
+      }
+     ]
+    },
+    {
+     "name": "Mason & Keen Longshot",
+     "item": "weapon_shotgun_double",
+     "hash": "77710C3E",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2003897406
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury Drifter",
+     "item": "weapon_shotgun_sbs",
+     "hash": "3D2B5E55",
+     "group": "Shotguns",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1026252373
+      }
+     ]
+    },
+    {
+     "name": "Fairview FF-SR",
+     "item": "weapon_sniper_service",
+     "hash": "681AF4EE",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 1746597102
+      }
+     ]
+    },
+    {
+     "name": "Fortune & Son Laird 350",
+     "item": "weapon_sniper_country",
+     "hash": "785B75A9",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 2019259817
+      }
+     ]
+    },
+    {
+     "name": "Shrewsbury SM-69",
+     "item": "weapon_sniper_hunter",
+     "hash": "FE6C6C73",
+     "group": "Sniper rifles",
+     "steps": [
+      {
+       "special": "weapon_give",
+       "value": 4268518515
+      }
+     ]
+    }
+   ],
+   "onionhen": false
+  }
+ ]
+}

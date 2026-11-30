@@ -90,3 +90,20 @@ test('spawner offsets match Basic Menu Offsets.h', () => {
   // same GOT slot Basic Menu hooks for its game-thread tick (scePadReadState)
   assert.equal(main.nativehook.got, 'A3EA780');
 });
+
+// These grants use 32-bit inventory hashes, not the spawner's 64-bit model hash.
+test('weapon catalog uses distinct inventory item hashes and a non-overlapping source slot', () => {
+  const card = load('weapons.json').mods[0];
+  const hash = (name) => { let h = 0; for (const c of name.toLowerCase()) { h = (h + c.charCodeAt(0)) >>> 0; h = (h + (h << 10)) >>> 0; h ^= h >>> 6; } h = (h + (h << 3)) >>> 0; h ^= h >>> 11; return (h + (h << 15)) >>> 0; };
+  const seen = new Set();
+  for (const o of card.options) {
+    assert.match(o.item, /^weapon_/); assert.equal(hash(o.item), Number(hex(o.hash)));
+    assert.equal(o.steps[0].special, 'weapon_give'); assert.equal(o.steps[0].value, hash(o.item));
+    assert.ok(!seen.has(o.hash)); seen.add(o.hash);
+  }
+  assert.equal(card.options.length, 26);
+  const bytes = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', name), 'utf8').match(/0x[0-9a-f]{2}/g).length;
+  assert.ok(0x8f69f60 + bytes('stub_wanted_clear.h') <= 0x8f6a180);
+  assert.ok(0x8f6a180 + bytes('stub_weapon_give.h') <= 0x8f6a600);
+  assert.ok(0x8f6a600 <= Number(hex(main.nativehook.script_cave)));
+});

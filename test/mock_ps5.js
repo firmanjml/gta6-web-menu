@@ -30,6 +30,7 @@ const A = {
   cashGate: BASE + 0xC354F30n, cashManager: BASE + 0xDCECD10n, cashEventPool: BASE + 0xC3551F8n,
   pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
   pedCreateStub: BASE + 0x8F698C0n, pedAlloc: BASE + 0x5D0100n, pedFree: BASE + 0x3A4CA0n,
+  weaponStub: BASE + 0x8F6A180n, weaponTable: BASE + 0xC31EE78n, weaponCount: BASE + 0xC31EE80n,
   wantedComponent: HEAP + 0x90000n,
   wantedStub: BASE + 0x8F69F60n,
 };
@@ -51,6 +52,9 @@ const PC_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_creat
 const PED_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const WC_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_wanted_clear.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const WC_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'wanted_clear_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
+const WG_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_weapon_give.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const WG_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'weapon_give_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
+const WEAPONS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'defs', 'weapons.json'), 'utf8')).mods[0].options;
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
 const SC_ORIG = Buffer.from('554889E54157', 'hex');   // first 6 bytes of the PLAYER_PED_ID handler
 
@@ -144,6 +148,14 @@ class MockPs5 {
     for (const [addr, bytes] of PED_SIGS) this.write(addr, bytes);
     for (const [addr, bytes] of PC_SIGS) this.write(addr, bytes);
     for (const [addr, bytes] of WC_SIGS) this.write(addr, bytes);
+    for (const [addr, bytes] of WG_SIGS) this.write(addr, bytes);
+    if (o.weaponWrongSignature) this.write(WG_SIGS[0][0], Buffer.from([0xcc]));
+    if (o.weaponCaveUsed) this.write(A.weaponStub, Buffer.from([0xcc]));
+    const weaponRows = WEAPONS.map((o) => parseInt(o.hash, 16)).sort((a, b) => a - b);
+    this.w64(A.weaponTable, HEAP + 0xa0000n); this.w32(A.weaponCount, weaponRows.length);
+    weaponRows.forEach((h, i) => { const r = HEAP + 0xa0000n + BigInt(i * 24); this.w32(r, h); this.w64(r + 8n, HEAP + 0xa1000n); this.w16(r + 16n, 1); });
+    if (o.weaponMissingTable) this.w64(A.weaponTable, 0n);
+    if (o.weaponUnknownItem) this.w32(A.weaponCount, 0);
     if (o.wantedWrongSignature) this.write(WC_SIGS[0][0], Buffer.from([0xcc]));
     if (o.wantedWrongQuerySignature) this.write(BASE + 0x5553480n, Buffer.from([0xcc]));
     if (o.wantedCaveUsed) this.write(A.wantedStub, Buffer.from([0xcc]));
@@ -248,6 +260,17 @@ class MockPs5 {
   }
 
   native(fn, args) {
+    if (fn === A.weaponStub) {
+      if (!this.read(fn, WG_STUB.length).equals(WG_STUB)) this.errors.push('weapon stub bytes differ');
+      if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('weapon grant outside script thread');
+      const player = this.u64(A.playerPed), item = Number(args[2]);
+      if (!player || args[1] !== player) return [2n];
+      if (this.opts.weaponMissingInventory) return [4n];
+      if (this.opts.weaponNotReady) return [6n, args[2], 0xffffffffn, 0xffffffffn, player, HEAP + 0xac000n];
+      if (!WEAPONS.some((o) => parseInt(o.hash, 16) === item)) this.errors.push('unlisted weapon item');
+      this.calls.push({ fn: 'GiveWeaponItem', item, tag: 0x066532dd, thread: this.thread });
+      return [this.opts.weaponReject ? 8n : 1n, args[2], this.opts.weaponReject ? 0xffffffffn : 0n, 0xffffffffn, player, HEAP + 0xac000n];
+    }
     if (fn === A.wantedStub) {
       if (!this.read(fn, WC_STUB.length).equals(WC_STUB)) this.errors.push('wanted stub bytes differ');
       if (this.thread !== 'script' || args[0] !== BASE) this.errors.push('wanted reset dispatch differs');

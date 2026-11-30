@@ -5,7 +5,7 @@
 // Touch: tap a row. Keyboard: Up/Down move, Enter or Right selects, Backspace/Escape/Left goes back.
 'use strict';
 
-const CAT_ORDER = ['Vehicle', 'Player', 'World', 'Money', 'Experimental', 'Other'];
+const CAT_ORDER = ['Vehicle', 'Player', 'Weapons', 'World', 'Money', 'Other'];
 const NOTE = 'Story mode only. Use at your own risk and save often.';
 const RESULT = {
   ok: (n) => `Spawned ${n} in front of you.`,
@@ -101,7 +101,7 @@ function stateText(c) {
   if (c.type === 'check') return c.status === 'on' ? 'ON' : 'OFF';
   if (c.type === 'invitem' || c.type === 'value') return c.status === 'on' ? c.text : '';
   if (c.type === 'ncall') {
-    if (c.id === 'gta6_ped_nearby' && c.text === 'Player changed (experimental)') return 'Changed';
+    if (c.id === 'gta6_ped_nearby' && c.text === 'Player changed') return 'Changed';
     if (c.id === 'gta6_ped_restore' && c.text === 'Original character restored') return 'Restored';
     if (c.text && c.status === 'on') return c.text;
     if (c.onoff && c.status === 'on') return 'ON';
@@ -132,7 +132,7 @@ function menuMain() {
   if (sp) rows.push({ label: 'Vehicle Spawner', val: `${sp.nveh} ›`, kind: 'sub', run: () => open('spawn:' + sp.id), desc: sp.hint_en });
   for (const cat of CAT_ORDER) {
     const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
-    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: cat === 'Experimental' ? 'Cash redraw testing. Set cash under Money, then trigger redraw here.' : `${cat} options.` });
+    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
   }
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };
@@ -195,10 +195,17 @@ function menuCard(cid) {
         act(`/api/apply?id=${id}&opt=${c.inopt ?? 0}&value=${v}`);
       } });
   }
+  const searchKey = 'options:' + c.id;
+  const query = c.searchable ? (fields.get(searchKey) ?? '').trim().toLowerCase() : '';
+  if (c.searchable) rows.push({ kind: 'field', key: searchKey, label: 'Search weapons', placeholder: 'Search weapons', type: 'search', filter: true, desc: 'Filter by weapon name, item name or group.' });
+  let matches = 0;
   for (const o of visibleOpts(c)) {
+    if (query && ![optName(o), o.item || '', o.group || ''].some((v) => v.toLowerCase().includes(query))) continue;
+    matches++;
     const sel = state.connected && c.sel === o.k;
-    rows.push({ label: optName(o), val: sel ? '●' : '', cls: sel ? 'mark' : '', kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${o.k}`) });
+    rows.push({ label: optName(o), val: c.searchable ? (o.group || '') : sel ? '●' : '', cls: sel ? 'mark' : '', kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${o.k}`) });
   }
+  if (c.searchable && !matches) rows.push({ kind: 'info', label: 'No weapons match.', val: '' });
   const st = stateText(c);
   return { title: c.name + (st ? ` · ${st}` : ''), rows };
 }

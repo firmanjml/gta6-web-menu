@@ -1,6 +1,6 @@
 # Experimental cash redraw
 
-In **0.3.0-exp-cash4**, **Experimental → Cash redraw → Run** gathers current balances and also updates the live cash listener's bindings through the game's normal property setter. **Event only** retains the previous notification experiment. Both use the script-thread hook (mailbox flag 5); neither writes inventory quantities or runs automatically after a cash/stash write. Visible HUD success remains unverified.
+In **0.3.0-exp-cash4**, **Money → Cash redraw → Run** gathers current balances and also updates the live cash listener's bindings through the game's normal property setter. **Event only** retains the previous notification experiment. Both use the script-thread hook (mailbox flag 5); neither writes inventory quantities or runs automatically after a cash/stash write. Visible HUD success remains unverified.
 
 Run uses a new 642-byte stub at image `0x8F69400`, clear of the vehicle batch stub at `0x8F69800`, the unchanged 234-byte cash notification stub at `0x8F69A00`, and the ped stub at `0x8F69B00`. The original cash stub is called from the new stub to gather the amounts and emit the notification in the same locked script-thread visit.
 
@@ -56,7 +56,7 @@ Console validation:
 
 1. Load the supported story-mode build and connect the menu. Verify that the game build is accepted.
 2. While unpaused, set wallet cash to a small distinct value. Check the menu's verified amount and note whether the in-game HUD remains stale. The write does not trigger redraw.
-3. Select **Experimental → Cash redraw → Run**, then check the HUD without making a deposit or withdrawal.
+3. Select **Money → Cash redraw → Run**, then check the HUD without making a deposit or withdrawal.
 4. Look for `cash bindings:` and its accepted wallet/stash bits, then record whether the HUD changed. The setters and the visual result are separate observations. **Event only** can repeat the earlier notification experiment without the new synchronous writes.
 5. Repeat with home stash, then check that the displayed wallet and other currency values remain correct. Confirm existing vehicle spawning still works afterward.
 6. If the refresh is skipped or times out, retain the log and verify the written amount before retrying. A successful cash write is not reported as failed because redraw could not be confirmed.

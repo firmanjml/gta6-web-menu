@@ -1,6 +1,6 @@
 # GTA VI Web Menu
 
-A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**. No PC stays in the loop.
+A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus vehicle spawning, player actions and a weapon menu. No PC stays in the loop.
 
 | Main menu | Vehicle Spawner | Player |
 |---|---|---|
@@ -77,29 +77,35 @@ What had to change: code stubs. It is 55 bytes, sits in the same zero padding af
 
 Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
 
-## Experimental menu
+## Player actions and cash redraw
 
-The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash redraw** remains under **Experimental** and its HUD effect still needs confirmation.
+The **Player** submenu contains **Ped Models**, **Become a nearby ped**, and **Return to original character**. The user reports that both nearby swapping and selected-model spawning work well on their console. **Cash redraw** is under **Money**; its HUD effect still needs confirmation.
 
-Set wallet cash under **Money**, then choose **Experimental → Cash redraw** separately. Setting cash never triggers redraw automatically.
+Set wallet cash under **Money**, then choose **Money → Cash redraw** separately. Setting cash never triggers redraw automatically.
 
-For the ped experiment, unpause, leave vehicles and stand near a person. **Become a nearby ped** tries the nearest eight live ped candidates within 30 m. It checks helper entry signatures against the supplied eboot, pool generation and character components, constructs a real 16-byte reference and calls the switch on the script thread with flags `0 0 0`. It confirms success by reading the actual player pointer. Unsupported candidates are refused. No new model is spawned.
+For nearby switching, unpause, leave vehicles and stand near a person. **Become a nearby ped** tries the nearest eight live ped candidates within 30 m. It checks helper entry signatures against the supplied eboot, pool generation and character components, constructs a real 16-byte reference and calls the switch on the script thread with flags `0 0 0`. It confirms success by reading the actual player pointer. Unsupported candidates are refused. No new model is spawned.
 
 **Return to original character** uses the original pointer and pool handle remembered before the first attempted switch in this payload session. The original must still exist, and both characters must be on foot. This is a best-effort character switch, not save-game or crash recovery. Read the action's result and **Log** after each test. See [implementation and test details](docs/experimental-peds.md).
 
-### Ped Models: spawn and become (experimental)
+### Ped Models: spawn and become
 
 **Player → Ped Models** contains the existing 610-model catalog. Search by display name, model name or group, select an entry, then press **Spawn & become**. **Return to original character** is available inside this picker and under Player. The nearby-ped action remains available separately.
 
-The old five-slot `CREATE_PED` wrapper call is still removed. This experiment uses the internal asynchronous creation queue recovered from the supplied eboot, captures the created entity through an engine callback and passes that exact entity to the guarded switch already used by the working nearby action. It does not substitute another nearby ped. Model loading has a 6 s limit; creation callbacks have a separate 10 s limit. Only an observed player-pointer change reports success.
+The old five-slot `CREATE_PED` wrapper call is still removed. This implementation uses the internal asynchronous creation queue recovered from the supplied eboot, captures the created entity through an engine callback and passes that exact entity to the guarded switch already used by the working nearby action. It does not substitute another nearby ped. Model loading has a 6 s limit; creation callbacks have a separate 10 s limit. Only an observed player-pointer change reports success.
 
 The user has confirmed selected-model spawning works on their console. Some models may create successfully but lack the components needed to become the player. A timed-out job can still create a ped later, and a created ped is not deleted if switching is refused. Read the log before retrying. See [the recovered interface, lifetime handling and test coverage](docs/ped-model-creation.md). The earlier crash investigation is preserved in [ped-crash-analysis.md](docs/ped-crash-analysis.md).
+
+## Weapons
+
+Open **Weapons → Give weapon**, search by name, inventory item name or group, and tap a weapon to submit one grant request. The 26 choices cover pistols, rifles, shotguns, sniper rifles and melee weapons. The menu reports **Request accepted**, **Inventory not ready**, or the rejection reason. An accepted transaction does not confirm possession or equipping; check the weapon wheel. This inventory path may refuse offline grants. See [weapon interfaces and testing limits](docs/weapon-menu.md).
+
+[Weapon menu phone preview — simulated console](docs/menu-weapons.png).
 
 ## Known issues
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
 - **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
-- **Wanted level → None and appearance recognition:** Ghidra tracing confirms that ordinary zero already clears local appearance snapshots; the additional observer cleanup deletes tracked recognition associations. The guarded source experiment now checks the engine's association lookup, six local profile flags, three witness-report banks, and zero stars/points. The visible “Appearance seen” behavior still needs console testing; no ELF was built for this change. See [the evidence and test limits](docs/wanted-clear-analysis.md).
+- **Wanted level → None and appearance recognition:** Ghidra tracing confirms that ordinary zero already clears local appearance snapshots; the additional observer cleanup deletes tracked recognition associations. The guarded source experiment now checks the engine's association lookup, six local profile flags, three witness-report banks, and zero stars/points. The visible “Appearance seen” behavior still needs console testing; the testing ELF includes this reset. See [the evidence and test limits](docs/wanted-clear-analysis.md).
 
 ## Options from Live Mods
 
@@ -109,7 +115,7 @@ Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of fie
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
-Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Experimental → Cash redraw → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
+Cash and stash writes update memory only. To test the HUD separately, set the amount first, then choose **Money → Cash redraw → Run** while the game is unpaused. The action reads the current balances and calls the cash-balance event emitter; it never changes inventory quantities. The log reports whether the call completed. **Visible HUD redraw is not yet confirmed on a console.** See [cash redraw implementation and test procedure](docs/cash-redraw.md).
 
 ## Notes
 
@@ -151,7 +157,9 @@ make test                                            # needs Node.js 20+
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
 | `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
-| `defs/ped_spawner.json` | Experimental selected-model creation card: 610 model names from the native DB |
+| `defs/ped_spawner.json` | Selected-model creation card: 610 model names from the native DB |
+| `defs/player_actions.json` | Nearby-ped switch and return to original character |
+| `defs/weapons.json` | Weapon inventory grant requests and 26 choices |
 | `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
 | `web/` | The page (embedded in the executable) |
 | `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
@@ -168,7 +176,7 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Experimental existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. Selected-model creation has separate native ABI/lifetime tests and HTTP tests for exact callback-target switching, allocation/queue failures and timeouts.
+- Existing-ped switch: exact generated stub bytes execute in native tests; HTTP tests cover nearby selection, original-character return, stale handles, helper mismatch, refused components and script timeout. Selected-model creation has separate native ABI/lifetime tests and HTTP tests for exact callback-target switching, allocation/queue failures and timeouts.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
 Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.
