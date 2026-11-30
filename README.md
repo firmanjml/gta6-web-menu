@@ -102,7 +102,7 @@ Notes:
 |---|---|
 | **Cash (wallet)** | Sets your cash to the amount you type (max 20,000) |
 | **Home stash** | Sets the money in your home stash (max 20,000) |
-| **Cash Update Hud (Experimental)** | Refreshes the on-screen balance after you set cash or stash. Set the amount first, then run it unpaused and check the balance in the game. **Run** is the full refresh; **Event only** is the lighter variant that only sends the update event |
+| **Cash Update Hud (Experimental)** | Tries to refresh the on-screen balance after you set cash or stash. It does not work yet (see [Known issues](#known-issues)). Set the amount first, then run it unpaused and check the balance in the game. **Run** is the full refresh; **Event only** is the lighter variant that only sends the update event |
 
 Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
@@ -113,6 +113,7 @@ Cash and stash use a debugger breakpoint the first time. ps5debug then connects 
 ## Known issues
 
 - **Spawned vehicles can float in the air.** Shoot the vehicle and it lands on the ground.
+- **Cash Update Hud does not refresh the on-screen balance yet.** Cash and Home stash are written correctly, but the cash shown in the game can stay out of date. The option is experimental.
 - **Weapons:** only 43 of the 99 weapons can be given. The other 56 answer **No standalone grant available** (see [Weapons](#weapons)).
 
 ## Notes
