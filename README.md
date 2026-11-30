@@ -1,10 +1,10 @@
 # GTA VI Web Menu
 
-A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**. No PC stays in the loop.
+A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**, a **weapons menu**, **ped models**, and a wanted level that goes to **6 stars** and can be **cleared completely**. No PC stays in the loop.
 
-| Main menu | Vehicle Spawner | Player |
-|---|---|---|
-| ![Main menu](docs/menu-main.png) | ![Vehicle Spawner](docs/menu-vehicle-spawner.png) | ![Player options](docs/menu-player.png) |
+| Main menu | Vehicle Spawner | Player | Weapons |
+|---|---|---|---|
+| ![Main menu](docs/menu-main.png) | ![Vehicle Spawner](docs/menu-vehicle-spawner.png) | ![Player options](docs/menu-player.png) | ![Weapons](docs/menu-weapons.png) |
 
 Screenshots from a phone connected to a PS5 on firmware 10.60.
 
@@ -14,11 +14,11 @@ Screenshots from a phone connected to a PS5 on firmware 10.60.
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
-> **Status: early.** Console reports so far come from one PS5 on firmware 10.60 with ps5debug-NG 1.3.2:
-> the menu loads, connects and confirms the game build, and the vehicle spawner spawns vehicles. The game
-> left them hanging above the player; v0.3.0 moves them to the ground in front of you, which is **not yet
-> confirmed on a console**. Most other options were checked against a simulated console only
-> (see [What was tested](#what-was-tested)). Save first.
+> **Status: v0.3.1.** Reported working on a PS5 (firmware 10.60, ps5debug-NG 1.3.2): the menu, connecting,
+> the vehicle spawner, **wanted level 6 stars**, **wanted level None** (stars are removed completely),
+> **ped spawn** and **weapon grants**. Moving a spawned vehicle to the ground is still **not confirmed on a
+> console**, and only 43 of the 99 weapons can be granted (see [Weapons](#weapons)). The remaining options
+> were checked against a simulated console only (see [What was tested](#what-was-tested)). Save first.
 
 ## Use it
 
@@ -77,23 +77,42 @@ What had to change: code stubs. It is 55 bytes, sits in the same zero padding af
 
 Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
 
-## Ped models (spawn animals, change character): not available
+## Wanted level: 6 stars and None
 
-v0.2.0 tried this and it **crashed the game** on a console (firmware 10.60), twice out of two tries, so it is switched off.
+Both come from analysing the game's own executable (the eboot) and are reported working on a console.
 
-What the console logs showed: loading the ped model, reading the player position and the script-thread hook all worked. The game then entered the `CREATE_PED` native and never came back. That native is only marked "likely" in the native DB, and Live Mods' notes report the same crash, so its real arguments are probably different from the documented ones. Until someone works out the right call there is no safe way to create a ped from here.
+- **6 stars.** The game kept an active point ceiling just below the sixth threshold, so asking for six stars stopped at five. The menu raises that ceiling through the game's own helper (never above what the sixth threshold needs), then sets the level and reads it back before reporting success. The configured default is left alone, so the ceiling can drop again after a mission override or a game restart.
+- **None.** Setting the level to zero used to leave the stars red. None now resets the wanted state **and** the game's remembered recognition (appearance and search records), then checks that nothing is left. Stars are removed completely, and being seen again does not bring the old pursuit back. New offences still raise a wanted level as normal.
 
-The code is still in the tree (`pspawn` in `src/mods.c`, `defs/ped_spawner.json`) and is exercised by the tests against the simulated console. The Linux build loads it with `GTA6_EXPERIMENTAL=1`; the PS5 payload never does.
+Both run as one short call on the game's script thread, through the game's own functions. Nothing is written into game data directly. The code goes only into empty padding, and is not written if that space is in use or the game build is not the expected one.
+
+## Weapons
+
+**Weapons → Give weapon**: pick one of **99 named weapons** (search by name, item name or group) and the menu asks the game's inventory to add it, as the game itself would. Reported working on a console.
+
+- **43 of the 99 can be granted.** For these the game has a single "add this weapon" action, which the menu uses. The other 56 answer **No standalone grant available** before anything is written, because the only actions that include them also give other weapons.
+- **Request accepted** means the inventory accepted the request. Check the weapon wheel. It does not tell you about ammunition or what is equipped.
+- Needs the inventory service to be ready. If it says **Inventory not ready**, wait a moment and try again. After a menu update, restart the game first, because different code in the adapter's space is never overwritten.
+
+## Ped models (spawn, become, return)
+
+**Player → Ped Models** lists 610 models (people and animals; search by name, model or group). **Spawn & become** creates the ped in front of you and switches you to it. Reported working on a console.
+
+- The earlier attempt called the script `CREATE_PED` native and crashed the game. This version does not use it. It queues the game's internal ped creation, waits for the created ped, and switches only to that exact ped. It never falls back to a different nearby ped.
+- **Become a nearby ped** switches to the nearest person within 30 m. Incompatible peds are skipped.
+- **Return to original character** goes back to the character remembered before your first switch, as long as that ped still exists.
+- Use on foot, unpaused, and **save first**. If creation or the switch is not confirmed, the page says so: a ped queued late may still appear, so check the log before trying again. Animals and unusual actors can lack the components the switch needs; the switch is then refused and you stay as you were.
 
 ## Known issues
 
 - **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
-- **6 stars** was added to Wanted level but is untested: the game may cap the level lower.
-- **Wanted level → None turns the stars red instead of removing them** (reported from a console). That happens with Live Mods' native call and also with the internal function Basic Menu uses, which the menu calls now. What red stars mean in the game is not known here.
+- **Wanted 6 stars is a raised ceiling, not a lock.** A mission override or a restart can bring the ceiling back down.
+- **Weapons:** 56 of the 99 have no standalone grant and are refused (see [Weapons](#weapons)).
+- **Ped models:** a switch can be refused for animals or unusual actors, and a timed-out creation may still appear later.
 
 ## Options from Live Mods
 
-Cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6), fix vehicle, vehicle invincible, engine, weather. They behave as in Live Mods v1.1; see its README.
+Cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6; 6 stars and None are changed here, see [Wanted level](#wanted-level-6-stars-and-none)), fix vehicle, vehicle invincible, engine, weather. They behave as in Live Mods v1.1; see its README.
 
 Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of field, no lens flare) are not included.
 
@@ -139,15 +158,17 @@ make test                                            # needs Node.js 20+
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
 | `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
-| `defs/ped_spawner.json` | Ped model card (switched off: crashes the game): natives and 610 model names from the native DB |
-| `defs/extras.json` | Changes to Live Mods cards (6 stars, wanted level None) |
+| `defs/ped_spawner.json` | Ped model card: 610 model names from the native DB, created through the game's internal creation queue |
+| `defs/player_actions.json` | Become a nearby ped, Return to original character |
+| `defs/weapons.json` | Weapons card: 99 named weapons, 43 with a verified grant |
+| `defs/extras.json` | Changes to Live Mods cards (wanted level: 6 stars, None) |
 | `web/` | The page (embedded in the executable) |
-| `tools/stub/` | Source and build script of the batch stub (`src/stub_batch.h` is generated from it) |
+| `tools/stub/` | Source and build scripts of the code stubs (batch, wanted six/clear, weapon give, ped create/switch, cash). The `src/stub_*.h` files are generated from them |
 | `test/` | Simulated console, end-to-end tests, native stub tests |
 
 ## What was tested
 
-`make test` runs 32 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 58 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
 - Both stubs' exact bytes are executed natively on x86-64 (same calling convention as the PS5): all arguments arrive, the stack is aligned, results are stored and chained, the lock is taken and released.
 - Placement: the vehicle ends up 6 m in front of the player with the lock held during the move; a missing pool, a missing handle or a paused game leave it alone and say so.
@@ -156,10 +177,12 @@ make test                                            # needs Node.js 20+
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
 - Live Mods cards of each type still work through the ported engine.
-- Ped models (switched off on the console): the calls run on the script thread; an unreadable position or a failed create stops safely; the model request is always released; the card is absent unless enabled.
+- Wanted level: 6 stars raises the ceiling only when the thresholds and the player check out, and fails cleanly on a missing player, a changed player, a paused game or an occupied code area. None checks that stars, points and recognition records are all empty before it reports success.
+- Weapons: the 43 verified weapons resolve to the right grant; the others, bundles and changed targets are refused before any write; the inventory is checked as ready and registered to the player.
+- Ped models: the created ped, not the nearest one, is the switch target; a failed create, an incompatible ped, a recycled original and a creation timeout all leave you as you were; the model request is always released.
 - All 254 vehicle and 610 ped model hashes recompute from their names.
 
-Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading and the vehicle spawn work. Still unreported: the cash/stash breakpoint on the console and most other options.
+Not tested by me: anything on a real PS5. Reported from one console (firmware 10.60): the payload, the page, connecting, the hook and call stub, the script-thread hook, model loading, the vehicle spawn, 6 stars, wanted None, ped spawn and weapon grants work. Still unreported: the cash/stash breakpoint on the console and most other options.
 
 ## Console test procedure
 
@@ -167,7 +190,7 @@ Save your game first. Keep a way to send payloads ready. Do each step only if th
 
 1. **Payload starts.** Game in story mode, ps5debug-NG loaded, send the ELF. Expect a notification with the address. Open the page. *Fail: no notification, or the page does not load.*
 2. **Connect is read-only.** The header should say "Connected · game running · FW 10.xx" with no version warning. *Fail: "unsupported game version" (wrong build: stop here) or "ps5debug is running but the game is not".*
-3. **A known-good card.** Press Wanted level ★, then None. This is plain Live Mods behaviour and proves the hook and mailbox work on your firmware. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
+3. **A known-good card.** Press Health → Full health. This is plain Live Mods behaviour and proves the hook and mailbox work on your firmware. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
 4. **First spawn.** On foot, in an open area, pick **Sanchez** (one of Basic Menu's quick spawns) and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
 5. **Repeat and release.** Spawn two more different vehicles. Each should load and appear; the earlier ones stay.
 6. **Timeout path.** Open the pause menu, press Spawn. Expect "The game did not run the call". Unpause, spawn again: it should work.
@@ -179,9 +202,10 @@ If step 4 crashes the game, the cause is most likely the call stub's location or
 
 This project is built on other people's work:
 
-- **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and the card definitions other than the spawner, ped and extras files come from Live Mods v1.1.
+- **0x6162**: [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) (X [@0x6162](https://x.com/0x6162) · GitHub [0xOthmanGTA](https://github.com/0xOthmanGTA)). The mod engine, the ps5debug client, the JSON parser and the card definitions other than the spawner, ped, weapons, player actions and extras files come from Live Mods v1.1.
 - **XeMo**: [basic-menu-src](https://github.com/insertwhatever/basic-menu-src) and its later version at [OnlyMoisties/basic-menu-src](https://github.com/OnlyMoisties/basic-menu-src). The spawner's model-loading sequence, its function and data offsets and the vehicle model list come from Basic Menu; the way a spawned vehicle is found and moved (vehicle pool, script lock, set-matrix, physics sync) comes from Basic Menu v1.1. Vehicle display names, ped model names and native information come from XeMo's [GTA VI native DB](https://github.com/OnlyMoisties/gta6-native-db).
 - **ZiZc3**: [VI-Patch](https://github.com/ZiZc3/VI-Patch), whose approach of running code inside script native handlers Live Mods' script-thread hook follows.
+- **The wanted level fixes (6 stars, None), the weapon grants and the ped spawn** are original work, based on the author's own analysis of the game's eboot. They use no code from the projects above. The 610 ped model names come from the native DB.
 - The **ps4debug / ps5debug / ps5debug-NG** authors, for the debugger payload and its protocol documentation. ps5debug-NG is a separate payload and is not included here.
 - **John Törnblom** and contributors: ps5-payload-sdk, used to build the payload.
 
