@@ -744,6 +744,22 @@ static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code
 #include "stub_cash.h"
 const unsigned char *mods_cash_stub(int *len) { *len = (int)sizeof cash_refresh_code; return cash_refresh_code; }
 
+/* Read-only samples around the call, not a claim about the exact instant of
+ * emission or whether the HUD consumed an event. Offsets from this eboot's
+ * event queue, listener registration and bridge callback disassembly. */
+static void cash_event_sample(Pack *p, uint32_t pid, const char *when) {
+    unsigned char gate = 0; uint64_t manager = 0, pool = 0; uint32_t routes = 0, used = 0, cap = 0;
+    if (rpc_read(pid, p->base + 0xc354f30, &gate, 1) || rpc_read(pid, p->base + 0xdcecd10, &manager, 8) ||
+        rpc_read(pid, p->base + 0xc3551f8, &pool, 8)) {
+        mods_log("  cash event sample %s: globals unreadable", when); return;
+    }
+    int route_ok = manager && !rpc_read(pid, manager + 0x4f4 + 0x9a * 0x10, &routes, 4);
+    int pool_ok = pool && !rpc_read(pid, pool + 0xc, &cap, 4) && !rpc_read(pid, pool + 0x10, &used, 4);
+    mods_log("  cash event sample %s: bridge %u, manager %s, routes %s%u, pool %s%u/%u",
+             when, gate, manager ? "present" : "absent", route_ok ? "" : "unavailable/", routes,
+             pool_ok ? "" : "unavailable/", used, cap);
+}
+
 /* Explicit experimental action; quantity writes never trigger it automatically.
  * All balances are read inside one game-thread visit, using the same helpers as 0x01EDD780.
  * The direct emitter is ordinary SysV; the generated stub adapts the mailbox context and calls it.
@@ -780,10 +796,12 @@ static int cash_redraw(Mod *m, uint32_t pid) {
         }
     }
     /* Install/verify code before making the script entry point reachable. No pad hook needed. */
+    cash_event_sample(p, pid, "before");
     if (vs_ensure_code(pid, cave, cash_refresh_code, sizeof cash_refresh_code, "cash refresh stub") != 0 ||
         nc_ensure_script_hook(p, pid) != 0 || nc_call(p, pid, cave, a, 5, 5, out, 5, 1) != 0) {
         mods_log("  - cash redraw call did not complete"); return -1;
     }
+    cash_event_sample(p, pid, "after");
     if (out[0] != 1) { mods_log("  - cash redraw found no player inventory"); return -1; }
     mods_log("  cash refresh call completed (wallet %lld, stash %lld); HUD redraw unconfirmed",
              (long long)out[2], (long long)out[3]);

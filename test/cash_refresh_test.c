@@ -93,6 +93,8 @@ int main(void) {
     assert(*cell(offset("cave")) == 0 && *cell(pack->nh_shook) == 0x55);
     assert(redraw() == 0 && queued == 1 && quantity_writes == 1);
     assert(strstr(logs, "HUD redraw unconfirmed"));
+    assert(strstr(logs, "cash event sample before: bridge 0, manager absent"));
+    assert(strstr(logs, "cash event sample after: bridge 0, manager absent"));
     assert(redraw() == 0 && queued == 2 && read64(INST + 0x18) == 12345);
     for (int i = 0; i < 0x30; i++) assert(*cell(pack->nh_mb + 0x90 + i) == 0x6b);
     m = setup(); fail_quantity = 1; assert(mod_apply(m, 1, 0, 12345) != 0 && queued == 0);

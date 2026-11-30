@@ -43,7 +43,7 @@ Tests deliberately use component IDs `0x60000/0x60001` and independent pool hand
 
 Every attempt now logs pool capacity, stride, active mask, both current-player handle forms, player position, and counts for active other slots, unreadable objects, wrong type/ID, invalid positions and distance rejection. This distinguishes a filter failure from an empty area in the next console test. If an older ped stub was installed, restart the game before testing the changed stub; it intentionally will not overwrite different installed code.
 
-The diagnostic ELF identifies itself as `0.3.0-exp-pool2` in `/api/state`, the Connection page's Menu row, and a startup `Build:` log line. An attempt that reaches `No nearby ped within 30 m` in this build necessarily logs the pool and scan detail lines first. A log without those lines matches an older implementation; confirm the loaded payload version before interpreting another empty scan. Reloading only the browser does not load a different ELF into the console.
+The pool fix first identified itself as `0.3.0-exp-pool2`. The combined diagnostic ELF is `0.3.0-exp-diag3`, shown in `/api/state`, the Connection page's Menu row, and a startup `Build:` log line. Both contain the same ped handle correction and scan details. An attempt that reaches `No nearby ped within 30 m` in either build necessarily logs the pool and scan detail lines first. A log without those lines matches an older implementation; confirm the loaded payload version before interpreting another empty scan. Reloading only the browser does not load a different ELF into the console.
 
 ## Verification and build
 

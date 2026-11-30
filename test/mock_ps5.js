@@ -26,6 +26,7 @@ const A = {
   vehVtable: BASE + 0x9A00000n, vehSetMatrix: BASE + 0x2345670n,
   nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
   cashStub: BASE + 0x8F69A00n,
+  cashGate: BASE + 0xC354F30n, cashManager: BASE + 0xDCECD10n, cashEventPool: BASE + 0xC3551F8n,
   pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
 };
 const REAL_PAD_READ = 0x80053C000n;
@@ -123,6 +124,9 @@ class MockPs5 {
       for (const set of sets) for (const e of set) if (e.off && !e.init) this.write(BASE + BigInt('0x' + e.offset), Buffer.from(e.off, 'hex'));
     }
     this.w64(A.got, REAL_PAD_READ);
+    this.write(A.cashGate, Buffer.from([o.cashBridgeDisabled ? 0 : 1]));
+    this.w64(A.cashManager, HEAP + 0x80000n); this.w32(HEAP + 0x80E94n, 3);
+    this.w64(A.cashEventPool, HEAP + 0x85000n); this.w32(HEAP + 0x8500Cn, 256); this.w32(HEAP + 0x85010n, 2);
     for (const [addr, bytes] of PED_SIGS) this.write(addr, bytes);
     if (o.pedWrongSignature) this.write(PED_SIGS[0][0], Buffer.from([0xcc]));
     this.write(A.nPlayerPedId, SC_ORIG);

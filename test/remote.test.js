@@ -61,6 +61,8 @@ test('manual cash redraw: discoverable Experimental action, script thread only, 
   await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); const done = await r.idle();
   assert.equal(done.cards.find((c) => c.id === card.id).cur, 0);
   assert.ok(done.log.some((l) => /cash refresh call completed/.test(l.t)));
+  assert.ok(done.log.some((l) => /cash event sample before: bridge 1, manager present, routes 3, pool 2\/256/.test(l.t)));
+  assert.ok(done.log.some((l) => /cash event sample after: bridge 1/.test(l.t)));
   assert.equal(r.mock.u64(A.got), pad, 'the redraw action does not install the pad hook');
   await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); await r.idle();
   assert.deepEqual(r.mock.calls.filter((c) => c.fn === 'CashRedraw').map((c) => c.thread), ['script', 'script']);
@@ -75,13 +77,21 @@ test('manual cash redraw: missing inventory reports failure without marking the 
   assert.deepEqual(r.mock.errors, []); await r.stop();
 });
 
+test('cash event bridge sample is read-only and reports disabled bridge without claiming HUD success', async () => {
+  const r = await rig({ cashBridgeDisabled: true }); await r.connect();
+  await r.post('/api/apply?id=gta6_cash_redraw&opt=0'); const s = await r.idle();
+  assert.ok(s.log.some((l) => /cash event sample before: bridge 0/.test(l.t)));
+  assert.equal(r.mock.read(A.cashGate, 1)[0], 0, 'diagnostics must not enable the global bridge');
+  assert.deepEqual(r.mock.errors, []); await r.stop();
+});
+
 test('connect: reads only, confirms the game build, reports ps5debug-NG and firmware', async () => {
   const r = await rig();
   const s = await r.connect();
   assert.equal(s.connected, 1);
   assert.equal(s.game.verified, 1);
-  assert.equal(s.app.version, '0.3.0-exp-pool2');
-  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-pool2.')));
+  assert.equal(s.app.version, '0.3.0-exp-diag3');
+  assert.ok(s.log.some((l) => l.t.startsWith('Build: 0.3.0-exp-diag3.')));
   assert.match(s.dbg.brand, /ps5debug-NG/);
   assert.equal(s.dbg.fw, 1001);
   assert.equal(r.mock.writes, 0, 'connecting must not write to the game');

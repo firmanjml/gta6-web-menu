@@ -20,6 +20,12 @@ Console result reported on 2026-11-30: wallet writes of 10000, 5000 and 15000 we
 
 Follow-up static trace: image `0x3BA9430` (configured VA `0x3FA9430`) is a no-argument wrapper that gathers the four balances and tail-jumps to the same emitter at image `0x3BA9540`. It supplies no additional HUD invalidation, so switching to that wrapper is not a different redraw experiment. The string `CashBal` at image `0x9C646D8` leads to a serialization routine at `0x832DFE0`; that alone does not establish a HUD update entry. Recovered pseudocode, disassembly and source-bound reference searches are saved under the external focused cash analysis directory.
 
+## Bridge and routing diagnostics (`0.3.0-exp-diag3`)
+
+The event-`0x9A` registration in image `0x3BC1D90` selects callback `0x6EE5CA0`. That callback reads all four amount fields and forwards them through helper `0x1A4EFF0`, conditional on image byte `0xC354F30 == 1` and per-binding generation/availability checks. Native wrappers `0x6CBF330` and `0x6CBF870` enable and disable this global bridge respectively. The queue helper `0x1AD44D0` also tests that gate. The supplied file's event-vtable flag byte at image `0xA1D6717` is `0x04`, which does not set the queue's `0x10` gate-bypass bit. These are static observations, not a determination of the gate's live value during the user's test.
+
+The combined build performs only RPC reads around the existing notification call and logs `cash event sample before/after`: bridge byte, manager presence, event-`0x9A` root routing-bucket count, and event pool used/capacity. The routing count is not a HUD-widget count. Missing pointers/read failures are reported as unavailable. These samples are taken before/after the script-thread call, not atomically at event dispatch, and cannot establish delivery or HUD consumption. No bridge flag, route, pool counter or cash amount is changed by the diagnostics. The emitted stub and emitter path are unchanged.
+
 Build and host checks:
 
 ```sh
