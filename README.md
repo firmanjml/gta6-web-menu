@@ -1,6 +1,6 @@
 # GTA VI Web Menu
 
-A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**, a **weapons menu**, **ped models**, and a wanted level that goes to **6 stars** and can be **cleared completely**. No PC stays in the loop.
+A mod menu for **GTA VI story mode** on a jailbroken **PS5** that you use from your phone. It runs on the console as a payload and serves a web page: open `http://<PS5 IP>:8744` and you get a trainer-style menu with the [GTA VI Live Mods](https://github.com/0xOthmanGTA/GTA6-Live-Mods) options plus a **vehicle spawner**, a **weapons menu** and **ped models**. No PC stays in the loop.
 
 | Main menu | Vehicle Spawner | Player | Weapons |
 |---|---|---|---|
@@ -14,11 +14,9 @@ Screenshots from a phone connected to a PS5 on firmware 10.60.
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
-> **Status: v0.3.1.** Reported working on a PS5 (firmware 10.60, ps5debug-NG 1.3.2): the menu, connecting,
-> the vehicle spawner, **wanted level 6 stars**, **wanted level None** (stars are removed completely),
-> **ped spawn** and **weapon grants**. Moving a spawned vehicle to the ground is still **not confirmed on a
-> console**, and only 43 of the 99 weapons can be granted (see [Weapons](#weapons)). The remaining options
-> were checked against a simulated console only (see [What was tested](#what-was-tested)). Save first.
+> **Status: v0.3.1.** Reported working on a PS5 (firmware 10.60, ps5debug-NG 1.3.2): connecting, the vehicle
+> spawner, six stars, wanted level None, ped spawn and weapons. The other options were checked against a
+> simulated console only (see [What was tested](#what-was-tested)). Save first.
 
 ## Use it
 
@@ -33,90 +31,91 @@ The page is one menu panel: tap a row to open a submenu, toggle an option or run
 
 Sending the payload again replaces the running copy.
 
-## Vehicle spawner
+## The menus
 
-Open **Vehicle Spawner**, pick one of 254 vehicles (search by name) and press **Spawn**. The footer shows the phase and a timer while the model loads, then one of:
+The main menu has six groups, plus **Connection** and **Log**. Changes live in the game's memory and reset when the game restarts, so turn options on again after a restart or after loading a save.
+
+### Vehicle
+
+| Option | What it does |
+|---|---|
+| **Vehicle Spawner** | Pick one of 254 vehicles (search by name) and press **Spawn**. The vehicle appears on the ground 6 m in front of you. Use it on foot, unpaused |
+| **Fix vehicle** | Repairs the vehicle you are in |
+| **Vehicle invincible** | On / Off. The vehicle you are in cannot be damaged |
+| **Engine** | On / Off. Turns your vehicle's engine on or off |
+
+The spawner shows the phase and a timer while the model loads (up to 6 s), then the result:
 
 | Result | Meaning |
 |---|---|
-| Spawned … in front of you | The game recorded a new vehicle and it was moved to the ground 6 m in front of you |
-| Spawned …, but it could not be moved to the ground | The vehicle exists but is still where the game put it (in the air above you). The log says why |
+| Spawned … in front of you | The vehicle was created and placed 6 m in front of you |
+| Spawned …, but it could not be moved to the ground | The vehicle exists but is still where the game put it, above you. The log says why |
 | Spawn call ran, but the game did not report a new vehicle | The call completed; look around you |
-| … did not load within 6 s | Nothing spawned, the model request was released. Try again |
+| … did not load within 6 s | Nothing spawned. Try again |
 | This game build has no model for … | The model is not in the game's model table |
 | No player found | Load into story mode first |
-| The game did not run the call | Paused or in a menu. Unpause and retry |
+| The game did not run the call | The game is paused or in a menu. Unpause and retry |
 | Game build check failed | The spawner refuses to run |
 
 Only one action runs at a time. A second tap, or a second phone, gets "another action is still running" and nothing is queued.
 
-### How the spawn works
+### Player
 
-The model-loading sequence is the one in XeMo's Basic Menu (`src/Engine.cpp`):
+| Option | What it does |
+|---|---|
+| **Health → Full health** | Restores full health |
+| **Stamina → Fill** | Refills stamina once |
+| **Invincible + stamina** | On / Off. You cannot die and stamina never runs out |
+| **Enemies hold fire** | On / Off. Enemies aim at you but do not shoot (helicopters still do) |
+| **Wanted level** | Sets your stars. **None** clears the wanted level and the game's search and recognition records, so the stars disappear and being seen again does not bring the pursuit back. **1 to 5** set that many stars. **★★★★★★** sets six stars. New offences still raise your level as normal |
+| **Ped Models** | Lists 610 models, people and animals (search by name, model or group). **Spawn & become** creates the ped in front of you and switches you to it |
+| **Become a nearby ped** | Switches you to the nearest person within 30 m. Peds that cannot be switched to are skipped |
+| **Return to original character** | Goes back to the character you were before your first switch, as long as that ped still exists |
 
-1. Look the 64-bit model hash up in the game's model table (memory reads only).
-2. `StreamRequest` the model.
-3. Poll `StreamReadyA` and `StreamReadyB` every 100 ms, for at most 6 s.
-4. When both pass: set the "last cheat vehicle" handle to none (so the previous vehicle stays), then call the game's own cheat spawn `SpawnVehicle(hash)`, which places the vehicle next to the player.
-5. `StreamRelease` the request. This runs after a spawn, after a timeout, and after an error if the game still answers. If the menu program dies in between, the next spawn releases the leftover request first.
-6. Move the vehicle. The cheat spawn leaves it hanging in the air above the player, so the menu looks the new vehicle up in the game's vehicle pool by its handle and sets its position to 6 m in front of the player, the way Basic Menu v1.1 moves entities (script lock, set-matrix call, vehicle physics sync). If anything about the vehicle or the player does not look as expected, nothing is called and the result says the vehicle is still in the air.
+Notes:
+- **Invincible + stamina** and **Enemies hold fire**: turn them on again after loading a save.
+- **Six stars** raises the game's active star limit. A mission or a restart can lower it again.
+- **Ped Models, Become a nearby ped, Return**: save first, be on foot and unpaused. If the result is "not confirmed", a ped that was queued late may still appear, so check the log before trying again. Some animals and unusual characters cannot be switched to; you stay as you were.
 
-Before step 2 it repeats Basic Menu's own checks (cheat-table entries, player present), on top of Live Mods' game-build check.
+### Weapons
 
-### What Live Mods' game-call interface could not do
+| Option | What it does |
+|---|---|
+| **Give weapon** | Pick one of 99 named weapons (search by name, item name or group) and the menu asks the game's inventory to add it |
 
-Live Mods calls game code through a mailbox serviced on the game's pad-read thread. That mailbox can only call **script-native handlers**: functions that take one pointer to `{args, result}`.
+- **43 of the 99** can be given. The other 56 answer **No standalone grant available** and nothing is changed.
+- **Request accepted** means the inventory took the request. Check the weapon wheel; it does not say anything about ammunition or what is equipped.
+- If it says **Inventory not ready**, wait a moment and try again.
 
-The spawn needs three things that have no such handler:
+### World
 
-- **The spawn itself.** The native DB's only `CREATE_VEHICLE` candidate takes a script struct handle; a plain pointer does not work. Basic Menu uses the internal `SpawnVehicle(u64 hash)` instead, an ordinary function.
-- **The release.** No release native is named in the DB. Basic Menu calls the internal `StreamRelease(u16*)`.
-- **The request and ready checks**, as Basic Menu does them: ordinary functions, `StreamRequest` with 8 arguments (two on the stack).
+| Option | What it does |
+|---|---|
+| **Clock speed** | How fast in-game time passes: 1 game minute = 1 real minute, Slow (x0.5), Normal, Fast (x2), Very fast (x10) |
+| **Freeze time** | Freezes the clock at the current time |
+| **Set time** | Sets the clock to a time you type (like 08:30), or Morning 08:00, Noon 12:00, Evening 19:00, Midnight 00:00 |
+| **Weather** | Changes the weather at once: Sunny, Clouds, Overcast, Overcast dark, Misty, Fog, Drizzle, Shower, Rain, Thunder, Thunderstorm, Hurricane, Sandstorm |
 
-What had to change: code stubs. It is 55 bytes, sits in the same zero padding after the game code that Live Mods already uses (between its two caves), and turns a mailbox call into an ordinary call: `args[0](args[1] … args[8])`. Live Mods does the same for one fixed function (its 120 Hz stub); this one is generic. The mailbox, the hook and the cave are unchanged. The stub is only written if its area is empty, and is verified after writing.
+### Money
 
-Moving the vehicle needs a second stub (182 bytes, `tools/stub/batch.c`): it takes the script lock, runs a short table of calls and releases the lock inside one game-thread visit, because a lock must not stay held between two separate mailbox calls. It goes into the padding Live Mods used for its FPS overlay, which this menu no longer uses.
+| Option | What it does |
+|---|---|
+| **Cash (wallet)** | Sets your cash to the amount you type (max 20,000) |
+| **Home stash** | Sets the money in your home stash (max 20,000) |
+| **Cash Update Hud (Experimental)** | Refreshes the on-screen balance after you set cash or stash. Set the amount first, then run it unpaused and check the balance in the game. **Run** is the full refresh; **Event only** is the lighter variant that only sends the update event |
 
-## Wanted level: 6 stars and None
+Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
 
-Both come from analysing the game's own executable (the eboot) and are reported working on a console.
+### Connection and Log
 
-- **6 stars.** The game kept an active point ceiling just below the sixth threshold, so asking for six stars stopped at five. The menu raises that ceiling through the game's own helper (never above what the sixth threshold needs), then sets the level and reads it back before reporting success. The configured default is left alone, so the ceiling can drop again after a mission override or a game restart.
-- **None.** Setting the level to zero used to leave the stars red. None now resets the wanted state **and** the game's remembered recognition (appearance and search records), then checks that nothing is left. Stars are removed completely, and being seen again does not bring the old pursuit back. New offences still raise a wanted level as normal.
-
-Both run as one short call on the game's script thread, through the game's own functions. Nothing is written into game data directly. The code goes only into empty padding, and is not written if that space is in use or the game build is not the expected one.
-
-## Weapons
-
-**Weapons → Give weapon**: pick one of **99 named weapons** (search by name, item name or group) and the menu asks the game's inventory to add it, as the game itself would. Reported working on a console.
-
-- **43 of the 99 can be granted.** For these the game has a single "add this weapon" action, which the menu uses. The other 56 answer **No standalone grant available** before anything is written, because the only actions that include them also give other weapons.
-- **Request accepted** means the inventory accepted the request. Check the weapon wheel. It does not tell you about ammunition or what is equipped.
-- Needs the inventory service to be ready. If it says **Inventory not ready**, wait a moment and try again. After a menu update, restart the game first, because different code in the adapter's space is never overwritten.
-
-## Ped models (spawn, become, return)
-
-**Player → Ped Models** lists 610 models (people and animals; search by name, model or group). **Spawn & become** creates the ped in front of you and switches you to it. Reported working on a console.
-
-- The earlier attempt called the script `CREATE_PED` native and crashed the game. This version does not use it. It queues the game's internal ped creation, waits for the created ped, and switches only to that exact ped. It never falls back to a different nearby ped.
-- **Become a nearby ped** switches to the nearest person within 30 m. Incompatible peds are skipped.
-- **Return to original character** goes back to the character remembered before your first switch, as long as that ped still exists.
-- Use on foot, unpaused, and **save first**. If creation or the switch is not confirmed, the page says so: a ped queued late may still appear, so check the log before trying again. Animals and unusual actors can lack the components the switch needs; the switch is then refused and you stay as you were.
+**Connection** shows whether ps5debug and the game are reachable, the game version and the payload version, and has the **Connect** button. **Log** shows what the menu did and why an option failed. Attach it when you report a problem.
 
 ## Known issues
 
-- **Spawned vehicles floated above the player** up to v0.2.1. v0.3.0 moves them in front of you after the spawn; this is not yet confirmed on a console. The log shows where the vehicle was and where it ended up.
-- **Wanted 6 stars is a raised ceiling, not a lock.** A mission override or a restart can bring the ceiling back down.
-- **Weapons:** 56 of the 99 have no standalone grant and are refused (see [Weapons](#weapons)).
-- **Ped models:** a switch can be refused for animals or unusual actors, and a timed-out creation may still appear later.
-
-## Options from Live Mods
-
-Cash, home stash, clock speed, freeze time, set time, health, stamina, invincible + stamina, enemies hold fire, wanted level (0 to 6; 6 stars and None are changed here, see [Wanted level](#wanted-level-6-stars-and-none)), fix vehicle, vehicle invincible, engine, weather. They behave as in Live Mods v1.1; see its README.
-
-Live Mods' Visual options (frame rate, FPS counter, no vignette, no depth of field, no lens flare) are not included.
-
-Cash and stash use a debugger breakpoint the first time. ps5debug then connects back to the menu on port 755, on the console itself.
+- Moving a spawned vehicle to the ground in front of you has not been confirmed on a console. The log shows where the vehicle was and where it ended up.
+- Six stars is a raised limit, not a lock. A mission or a restart can lower it.
+- 56 of the 99 weapons cannot be given (see [Weapons](#weapons)).
+- A ped switch can be refused for animals and unusual characters, and a timed-out ped creation may still appear later.
 
 ## Notes
 
@@ -125,6 +124,10 @@ Cash and stash use a debugger breakpoint the first time. ps5debug then connects 
 - **Anyone on your network can open the page**, just as anyone on your network can already reach ps5debug. Do not forward the port to the internet.
 - **"Add to Home Screen" gives you an icon, not a full install.** The page is plain HTTP on a LAN address, so browsers will not run its service worker or offer "Install app". Run the Linux build behind HTTPS (for example `tailscale serve 8744`) if you want a real installable PWA.
 - A browser cannot talk to ps5debug directly (it speaks raw TCP), which is why the payload exists. Hosting the page on Vercel or similar cannot work for the same reason.
+
+## How it works
+
+The payload runs on the console and talks to the game through ps5debug. It reads the game's memory to check the game version, then writes a few small pieces of code into empty space after the game's own code. Each is only written if that space is empty, and is checked after writing. Options run as one short call on the game's script thread, through the game's own functions. Nothing is written to the game until you pick an option.
 
 ## Run it on a PC instead
 
@@ -153,26 +156,26 @@ make test                                            # needs Node.js 20+
 | `src/main.c` | Entry point (PS5 payload and Linux) |
 | `src/http.c` | HTTP server and API |
 | `src/app.c` | Session state, one-job-at-a-time worker, JSON for the page |
-| `src/mods.c` | Mod engine from Live Mods v1.1, ported to POSIX, plus the vehicle spawner (`vspawn`) |
+| `src/mods.c` | Mod engine (from Live Mods v1.1, ported to POSIX), the vehicle spawner, weapons, wanted level and ped actions |
 | `src/ps5rpc.c` | ps5debug client from Live Mods, ported to BSD sockets |
 | `src/json.c` | JSON parser from Live Mods (unchanged) |
-| `defs/gta6_ppsa38500_0100.json` | Live Mods v1.1 card definitions, with the Visual cards removed |
+| `defs/gta6_ppsa38500_0100.json` | Card definitions for the Player, Vehicle, World and Money options |
 | `defs/vehicle_spawner.json` | Spawner card: offsets from Basic Menu, the 254 models |
 | `defs/ped_spawner.json` | Ped model card: 610 model names from the native DB, created through the game's internal creation queue |
 | `defs/player_actions.json` | Become a nearby ped, Return to original character |
 | `defs/weapons.json` | Weapons card: 99 named weapons, 43 with a verified grant |
-| `defs/extras.json` | Changes to Live Mods cards (wanted level: 6 stars, None) |
+| `defs/extras.json` | Wanted level: None and six stars |
 | `web/` | The page (embedded in the executable) |
 | `tools/stub/` | Source and build scripts of the code stubs (batch, wanted six/clear, weapon give, ped create/switch, cash). The `src/stub_*.h` files are generated from them |
 | `test/` | Simulated console, end-to-end tests, native stub tests |
 
 ## What was tested
 
-`make test` runs 58 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, pad-read hook and the five Basic Menu functions). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
+`make test` runs 58 checks, all against a **simulated** console (`test/mock_ps5.js`: a ps5debug server in front of a model of the game's memory, the pad-read hook and the game functions the menu calls). They show the menu does what it is meant to do; they cannot show that the real game reacts the same way.
 
 - Both stubs' exact bytes are executed natively on x86-64 (same calling convention as the PS5): all arguments arrive, the stack is aligned, results are stored and chained, the lock is taken and released.
 - Placement: the vehicle ends up 6 m in front of the player with the lock held during the move; a missing pool, a missing handle or a paused game leave it alone and say so.
-- Spawn: request, wait, spawn, release, in that order with Basic Menu's arguments.
+- Spawn: request, wait, spawn, release, in that order.
 - Timeout, unknown model, paused game, pause in the middle of a load, menu program killed mid-spawn: nothing is spawned by mistake and no model request is left behind.
 - Duplicate requests are refused; the page keeps answering during a slow load.
 - Wrong game build, cheat-table mismatch, no player, stub area already in use: refused with nothing written.
@@ -191,7 +194,7 @@ Save your game first. Keep a way to send payloads ready. Do each step only if th
 1. **Payload starts.** Game in story mode, ps5debug-NG loaded, send the ELF. Expect a notification with the address. Open the page. *Fail: no notification, or the page does not load.*
 2. **Connect is read-only.** The header should say "Connected · game running · FW 10.xx" with no version warning. *Fail: "unsupported game version" (wrong build: stop here) or "ps5debug is running but the game is not".*
 3. **A known-good card.** Press Health → Full health. This is plain Live Mods behaviour and proves the hook and mailbox work on your firmware. *Fail: game freezes or crashes. Stop; the spawner uses the same path.*
-4. **First spawn.** On foot, in an open area, pick **Sanchez** (one of Basic Menu's quick spawns) and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
+4. **First spawn.** On foot, in an open area, pick **Sanchez** and press Spawn. Expect "Spawned … next to you" within a few seconds and a bike near you.
 5. **Repeat and release.** Spawn two more different vehicles. Each should load and appear; the earlier ones stay.
 6. **Timeout path.** Open the pause menu, press Spawn. Expect "The game did not run the call". Unpause, spawn again: it should work.
 7. **Double tap.** Tap Spawn twice quickly. Expect one vehicle.
