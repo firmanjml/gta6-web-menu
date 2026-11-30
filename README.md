@@ -39,7 +39,7 @@ The main menu has six groups, plus **Connection** and **Log**. Changes live in t
 
 | Option | What it does |
 |---|---|
-| **Vehicle Spawner** | Pick one of 254 vehicles (search by name) and press **Spawn**. The vehicle appears on the ground 6 m in front of you. Use it on foot, unpaused |
+| **Vehicle Spawner** | Pick one of 254 vehicles (search by name) and press **Spawn**. The vehicle appears in front of you and can be left floating in the air; shoot it and it drops to the ground (see [Known issues](#known-issues)). Use it on foot, unpaused |
 | **Fix vehicle** | Repairs the vehicle you are in |
 | **Vehicle invincible** | On / Off. The vehicle you are in cannot be damaged |
 | **Engine** | On / Off. Turns your vehicle's engine on or off |
@@ -48,8 +48,8 @@ The spawner shows the phase and a timer while the model loads (up to 6 s), then 
 
 | Result | Meaning |
 |---|---|
-| Spawned … in front of you | The vehicle was created and placed 6 m in front of you |
-| Spawned …, but it could not be moved to the ground | The vehicle exists but is still where the game put it, above you. The log says why |
+| Spawned … in front of you | The vehicle was created and moved 6 m in front of you |
+| Spawned …, but it could not be moved to the ground | The vehicle exists but is still where the game put it, above you. Shoot it to bring it down. The log says why |
 | Spawn call ran, but the game did not report a new vehicle | The call completed; look around you |
 | … did not load within 6 s | Nothing spawned. Try again |
 | This game build has no model for … | The model is not in the game's model table |
@@ -112,10 +112,8 @@ Cash and stash use a debugger breakpoint the first time. ps5debug then connects 
 
 ## Known issues
 
-- Moving a spawned vehicle to the ground in front of you has not been confirmed on a console. The log shows where the vehicle was and where it ended up.
-- Six stars is a raised limit, not a lock. A mission or a restart can lower it.
-- 56 of the 99 weapons cannot be given (see [Weapons](#weapons)).
-- A ped switch can be refused for animals and unusual characters, and a timed-out ped creation may still appear later.
+- **Spawned vehicles can float in the air.** Shoot the vehicle and it lands on the ground.
+- **Weapons:** only 43 of the 99 weapons can be given. The other 56 answer **No standalone grant available** (see [Weapons](#weapons)).
 
 ## Notes
 
