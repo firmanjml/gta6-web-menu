@@ -34,7 +34,7 @@ void (*mods_log)(const char *fmt, ...) = nolog;
 static void noprogress(Mod *m) { (void)m; }
 void (*mods_progress)(Mod *m) = noprogress;
 static int vs_parse(Pack *p, Mod *m, JNode *j);
-static int cash_redraw(Mod *m, uint32_t pid);
+static int cash_redraw(Mod *m, uint32_t pid, int bindings);
 static int ped_switch(Mod *m, uint32_t pid, int restore);
 const unsigned char *mods_vs_batch(int *len);
 static int ps_parse(Pack *p, Mod *m, JNode *j);
@@ -484,8 +484,8 @@ static int nc_run(Mod *m, uint32_t pid, int opt, double value) {
     const char *sn[8]; uint64_t sv[8][4]; int ns = 0;
     for (int i = 0; i < o->nns; i++) {
         NStep *st = &o->ns[i]; uint64_t a[16]; int na = 0;
-        if (st->special && !strcmp(st->special, "cash_redraw")) {
-            if (cash_redraw(m, pid) != 0) return -1;
+        if (st->special && (!strcmp(st->special, "cash_redraw") || !strcmp(st->special, "cash_bindings"))) {
+            if (cash_redraw(m, pid, !strcmp(st->special, "cash_bindings")) != 0) return -1;
             continue;
         }
         if (st->special && (!strcmp(st->special, "ped_nearby") || !strcmp(st->special, "ped_restore"))) {
@@ -742,6 +742,8 @@ static int vs_ensure_code(uint32_t pid, uint64_t addr, const unsigned char *code
 }
 
 #include "stub_cash.h"
+#include "stub_cash_bindings.h"
+#define CASH_BINDINGS_CAVE 0x8F69400ULL
 const unsigned char *mods_cash_stub(int *len) { *len = (int)sizeof cash_refresh_code; return cash_refresh_code; }
 
 /* Read-only samples around the call, not a claim about the exact instant of
@@ -762,20 +764,25 @@ static void cash_event_sample(Pack *p, uint32_t pid, const char *when) {
 
 /* Explicit experimental action; quantity writes never trigger it automatically.
  * All balances are read inside one game-thread visit, using the same helpers as 0x01EDD780.
- * The direct emitter is ordinary SysV; the generated stub adapts the mailbox context and calls it.
+ * Event only calls the emitter. Run also traverses live listener bindings under
+ * the native lock and invokes their normal typed setter callbacks synchronously.
  */
-static int cash_redraw(Mod *m, uint32_t pid) {
+static int cash_redraw(Mod *m, uint32_t pid, int bindings) {
     Pack *p = m->pack;
     if (!p->cash_refresh) { mods_log("  - cash redraw is not configured for this build"); return -1; }
     if (p->verified != 1 || !p->has_nh || !p->nh_shook || !p->nh_scave) {
         mods_log("  - cash redraw skipped (build/script hook not verified)"); return -1;
     }
     static const char *keys[] = { "player", "component", "total", "amount", "emit" };
-    uint64_t a[5], out[8] = {0};
+    uint64_t a[7], out[8] = {0};
     uint64_t caveoff = parse_hex_u64(json_str(p->cash_refresh, "cave", "0"));
     uint64_t cave = p->base + caveoff;
     if (caveoff < 0x8F69400 || caveoff > 0x8F6A180 - sizeof cash_refresh_code) {
         mods_log("  - cash redraw skipped (invalid stub location)"); return -1;
+    }
+    if (bindings && (sizeof cash_bindings_code > 0x400 ||
+        ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, cave, sizeof cash_refresh_code))) {
+        mods_log("  - cash bindings skipped (invalid code range)"); return -1;
     }
     for (int i = 0; i < 5; i++) {
         uint64_t off = parse_hex_u64(json_str(p->cash_refresh, keys[i], "0"));
@@ -784,28 +791,43 @@ static int cash_redraw(Mod *m, uint32_t pid) {
     }
     /* Do not share code bytes with any installed hook or spawner stub. */
     if (ranges_overlap(cave, sizeof cash_refresh_code, p->nh_cave, NC_CAVE_LEN) ||
-        ranges_overlap(cave, sizeof cash_refresh_code, p->nh_scave, SC_CAVE_LEN)) {
+        ranges_overlap(cave, sizeof cash_refresh_code, p->nh_scave, SC_CAVE_LEN) ||
+        (bindings && (ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, p->nh_cave, NC_CAVE_LEN) ||
+                      ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, p->nh_scave, SC_CAVE_LEN)))) {
         mods_log("  - cash redraw skipped (stub overlaps hook)"); return -1;
     }
     for (int i = 0; i < g_nmods; i++) {
         Mod *s = &g_mods[i];
         if (s->pack == p && s->type == MT_VSPAWN &&
             (ranges_overlap(cave, sizeof cash_refresh_code, s->vs_thunk, VS_THUNK_LEN) ||
-             (s->pl_batch && ranges_overlap(cave, sizeof cash_refresh_code, s->pl_batch, sizeof vs_batch_code)))) {
+             (s->pl_batch && ranges_overlap(cave, sizeof cash_refresh_code, s->pl_batch, sizeof vs_batch_code)) ||
+             (bindings && (ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, s->vs_thunk, VS_THUNK_LEN) ||
+                           (s->pl_batch && ranges_overlap(p->base + CASH_BINDINGS_CAVE, sizeof cash_bindings_code, s->pl_batch, sizeof vs_batch_code)))))) {
             mods_log("  - cash redraw skipped (stub overlaps spawner)"); return -1;
         }
     }
     /* Install/verify code before making the script entry point reachable. No pad hook needed. */
+    a[5] = p->base; a[6] = cave;
+    uint64_t entry = bindings ? p->base + CASH_BINDINGS_CAVE : cave;
     cash_event_sample(p, pid, "before");
     if (vs_ensure_code(pid, cave, cash_refresh_code, sizeof cash_refresh_code, "cash refresh stub") != 0 ||
-        nc_ensure_script_hook(p, pid) != 0 || nc_call(p, pid, cave, a, 5, 5, out, 5, 1) != 0) {
+        (bindings && vs_ensure_code(pid, entry, cash_bindings_code, sizeof cash_bindings_code, "cash binding stub") != 0) ||
+        nc_ensure_script_hook(p, pid) != 0 || nc_call(p, pid, entry, a, bindings ? 7 : 5, bindings ? 8 : 5, out, 5, 1) != 0) {
         mods_log("  - cash redraw call did not complete"); return -1;
     }
     cash_event_sample(p, pid, "after");
+    if (bindings && out[5] == 4) { mods_log("  - cash bindings: property manager absent"); return -1; }
     if (out[0] != 1) { mods_log("  - cash redraw found no player inventory"); return -1; }
+    if (bindings) {
+        const char *reason = out[5] == 1 ? "dispatched" : out[5] == 2 ? "bridge disabled" :
+                             out[5] == 3 ? "property storage inactive" : out[5] == 5 ? "cash listener absent" :
+                             out[5] == 6 ? "routing scan limit" : "unknown status";
+        mods_log("  cash bindings: %s; listeners %llu; accepted combined=%u wallet=%u stash=%u other=%u",
+                 reason, (unsigned long long)out[7], !!(out[6] & 1), !!(out[6] & 2), !!(out[6] & 4), !!(out[6] & 8));
+    }
     mods_log("  cash refresh call completed (wallet %lld, stash %lld); HUD redraw unconfirmed",
              (long long)out[2], (long long)out[3]);
-    return 0;
+    return bindings && (out[5] != 1 || !(out[6] & 2)) ? -1 : 0;
 }
 
 static int pl_ok(float v) { return v == v && v > -100000.0f && v < 100000.0f; }

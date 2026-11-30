@@ -26,6 +26,7 @@ const A = {
   vehVtable: BASE + 0x9A00000n, vehSetMatrix: BASE + 0x2345670n,
   nGetCoords: BASE + 0x6B5D2E0n, nCreatePed: BASE + 0x6C3A540n, nChangePlayerPed: BASE + 0x6C7C7A0n, nSetWeather: BASE + 0x6BC52E0n, nSetClockTime: BASE + 0x6B14F50n, clock: 0xE0EC6E0n,
   cashStub: BASE + 0x8F69A00n,
+  cashBindingsStub: BASE + 0x8F69400n,
   cashGate: BASE + 0xC354F30n, cashManager: BASE + 0xDCECD10n, cashEventPool: BASE + 0xC3551F8n,
   pedStub: BASE + 0x8F69B00n, pedPool: BASE + 0xDCECE80n,
 };
@@ -38,6 +39,7 @@ const PED_HANDLE = 0x60005;   // type 3 in bits 17..21
 const PLAYER_POS = [-1234.5, 678.25, 12.0];
 const BATCH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_batch.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const CASH = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
+const CASH_BINDINGS = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_cash_bindings.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const PED_STUB = Buffer.from(fs.readFileSync(path.join(__dirname, '..', 'src', 'stub_ped.h'), 'utf8').match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)));
 const PED_SIGS = [...fs.readFileSync(path.join(__dirname, '..', 'src', 'ped_signatures.h'), 'utf8').matchAll(/\{0x([0-9A-F]+), \{([^}]+)\}\}/g)].map((m) => [BASE + BigInt('0x' + m[1]), Buffer.from(m[2].match(/0x[0-9a-f]{2}/g).map((x) => parseInt(x, 16)))]);
 const POOL_HDR = HEAP + 0x20000n, POOL_OBJS = HEAP + 0x21000n, POOL_STRIDE = 0x200, POOL_CAP = 64, PHYS = HEAP + 0x60000n;
@@ -243,6 +245,14 @@ class MockPs5 {
       this.calls.push({ fn: 'PedSwitch', thread: this.thread, handle, result, target, old });
       if (result === 1n) this.w64(A.playerPed, target);
       return [result, old, target, BigInt(oldHandle), args[1], 0n];
+    }
+    if (fn === A.cashBindingsStub) {
+      if (!this.read(fn, CASH_BINDINGS.length).equals(CASH_BINDINGS)) this.errors.push('cash binding stub bytes differ');
+      if (args[5] !== BASE || args[6] !== A.cashStub) this.errors.push('cash binding stub arguments differ');
+      const r = this.native(A.cashStub, args.slice(0, 5));
+      const status = this.opts.cashBridgeDisabled ? 2n : this.opts.cashNoListener ? 5n : 1n;
+      this.calls.push({ fn: 'CashBindings', thread: this.thread });
+      return [...r, ...Array(Math.max(0, 5 - r.length)).fill(0n), status, status === 1n ? 15n : 0n, status === 1n ? 1n : 0n];
     }
     if (fn === A.cashStub) {
       if (!this.read(fn, CASH.length).equals(CASH)) { this.errors.push('cash redraw stub bytes differ'); return [0n]; }

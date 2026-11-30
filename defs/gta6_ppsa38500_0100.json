@@ -38,7 +38,13 @@
    "offset": "3BA9540",
    "bytes": "4156534C8B05AEBC7A084D85C0740A418B400C413B401075",
    "note": "Cash refresh: four-balance event emitter; visible HUD effect unconfirmed"
-  }
+  },
+  {"offset": "1A4EFF0", "bytes": "554889E54157415641554154534883EC384989FF4D89C689", "note": "Cash bindings: scoped dispatch"},
+  {"offset": "6ED0690", "bytes": "554889E54157415641554154534883EC28488B0500995103", "note": "Cash bindings: typed balance callback"},
+  {"offset": "1C72110", "bytes": "554889E54157415641554154534881EC380100004C8B257D", "note": "Cash bindings: normal property setter and dirty propagation"},
+  {"offset": "1C73700", "bytes": "31C0807F7D000F852E030000837F14000F84240300008B0E", "note": "Cash bindings: property lookup"},
+  {"offset": "1050", "bytes": "554889E541574156415541545350448B6F1C4C8B3F4C8B67", "note": "Cash bindings: native lock"},
+  {"offset": "1000", "bytes": "488B074C8B4708FF4F1875374989C1488D70FF48C7C1FFFF", "note": "Cash bindings: native unlock"}
  ],
  "mods": [
   {
@@ -88,11 +94,11 @@
    "name_ar": "تحديث الكاش التجريبي",
    "type": "ncall",
    "category": "Experimental",
-   "description": "Manually emits the cash-balance notification using current inventory amounts. Visible HUD redraw is unconfirmed. Run after setting Cash (wallet) or Home stash, while the game is unpaused.",
-   "description_ar": "يرسل إشعار تحديث الرصيد يدويًا باستخدام المبالغ الحالية. جرّبه بعد تغيير الكاش أو المخزن واللعبة شغالة؛ تحديث الشاشة غير مؤكد.",
+   "description": "Run updates the live cash listener bindings through the normal property setter and reports accepted balances. Event only repeats the previous notification experiment. Visible HUD redraw still needs console testing.",
+   "description_ar": "تشغيل يحدّث ارتباطات الرصيد الحالية ويعرض المبالغ المقبولة. الإشعار فقط يكرر التجربة السابقة. تحديث الشاشة يحتاج إلى اختبار على الجهاز.",
    "hint_en": "Set Cash (wallet) or Home stash first, then run this while unpaused and check the in-game balance.",
    "hint_ar": "غيّر الكاش أو المخزن أولًا، ثم اضغط هنا واللعبة شغالة وراقب رصيد الشاشة.",
-   "options": [{ "name": "Run", "name_ar": "تشغيل", "steps": [{ "special": "cash_redraw" }] }],
+   "options": [{ "name": "Run", "name_ar": "تشغيل", "steps": [{ "special": "cash_bindings" }] }, { "name": "Event only", "name_ar": "الإشعار فقط", "steps": [{ "special": "cash_redraw" }] }],
    "onionhen": []
   },
   {
@@ -1063,7 +1069,7 @@
   "total": "1ADDA40",
   "amount": "1ADDB30",
   "emit": "3BA9540",
-  "note": "Experimental cash redraw notification: only when the Experimental > Cash redraw action is selected, a generated stub gathers all four balances and emits the cash event in one script-thread mailbox visit. Entry signatures are part of the build verification. Mailbox completion does not confirm visible HUD redraw."
+  "note": "Experimental > Cash redraw: Run uses the bounded synchronous binding stub at 8F69400, gathering balances and invoking normal live-listener property setters under the native lock. Event only uses the previous notification stub at 8F69A00. Neither confirms visible HUD redraw."
  },
  "nativehook": {
   "got": "A3EA780",

@@ -38,9 +38,14 @@ dist/ped_stub_test: test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c $(HD
 	@mkdir -p dist
 	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c
 
-test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test
+dist/cash_bindings_stub_test: test/cash_bindings_stub_test.c src/stub_cash_bindings.h
+	@mkdir -p dist
+	$(CC) $(CFLAGS) -o $@ test/cash_bindings_stub_test.c
+
+test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test dist/cash_bindings_stub_test
 	./dist/thunk_test
 	./dist/cash_refresh_test
+	./dist/cash_bindings_stub_test
 	./dist/ped_stub_test
 	node --test test/*.test.js
 

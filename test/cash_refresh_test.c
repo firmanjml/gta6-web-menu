@@ -15,6 +15,7 @@
 #define HEADER 0x200001000ULL
 static struct { uint64_t address; unsigned char bytes[4096]; } pages[32];
 static int npages, quantity_writes, queued, fail_quantity, fail_queue, no_inventory, expected_quantity;
+static int binding_status = 1, binding_mask = 15;
 static Pack *pack;
 static char logs[8192];
 static unsigned char *cell(uint64_t address) {
@@ -43,14 +44,16 @@ int __wrap_rpc_write_raw(uint32_t pid, uint64_t address, const void *data, uint3
     (void)pid;
     if (address == pack->nh_mb && len == 4 && *(const uint32_t *)data == 5) {
         assert(quantity_writes == expected_quantity); /* redraw runs only on the explicit action */
-        assert(read64(pack->nh_mb + 8) == offset("cave"));
+        int bindings = read64(pack->nh_mb + 8) == pack->base + 0x8f69400;
+        assert(bindings || read64(pack->nh_mb + 8) == offset("cave"));
         const char *keys[] = {"player", "component", "total", "amount", "emit"};
         for (int i = 0; i < 5; i++) assert(read64(pack->nh_mb + 0x40 + i * 8) == offset(keys[i]));
-        assert(*cell(pack->nh_mb + 0x20) == 5 && *cell(pack->nh_mb + 0x24) == 5);
+        assert(*cell(pack->nh_mb + 0x20) == (bindings ? 7 : 5) && *cell(pack->nh_mb + 0x24) == (bindings ? 8 : 5));
+        if (bindings) { assert(read64(pack->nh_mb + 0x68) == pack->base); assert(read64(pack->nh_mb + 0x70) == offset("cave")); }
         assert(*cell(pack->nh_shook) == 0xe9);
         queued++;
         if (fail_queue) return -1;
-        uint64_t result[5] = {!no_inventory, 77777, 12345, 8765, 18};
+        uint64_t result[8] = {!no_inventory, 77777, 12345, 8765, 18, binding_status, binding_mask, 1};
         store(pack->nh_mb + 0xc0, result, sizeof result);
         uint32_t done = 2; store(pack->nh_mb, &done, 4); return 0;
     }
@@ -68,6 +71,7 @@ int __wrap_rpc_bp_catch(uint32_t pid, uint64_t address, int match_reg, uint64_t 
 static Mod *setup(void) {
     mods_free(); memset(pages, 0, sizeof pages); npages = 0;
     quantity_writes = queued = fail_quantity = fail_queue = no_inventory = 0; expected_quantity = 1; logs[0] = 0;
+    binding_status = 1; binding_mask = 15;
     FILE *file = fopen("defs/gta6_ppsa38500_0100.json", "rb"); assert(file);
     fseek(file, 0, SEEK_END); long len = ftell(file); rewind(file);
     char *text = calloc(len + 1, 1); assert(fread(text, 1, len, file) == (size_t)len); fclose(file);
@@ -93,6 +97,7 @@ int main(void) {
     assert(*cell(offset("cave")) == 0 && *cell(pack->nh_shook) == 0x55);
     assert(redraw() == 0 && queued == 1 && quantity_writes == 1);
     assert(strstr(logs, "HUD redraw unconfirmed"));
+    assert(strstr(logs, "cash bindings: dispatched; listeners 1; accepted combined=1 wallet=1 stash=1 other=1"));
     assert(strstr(logs, "cash event sample before: bridge 0, manager absent"));
     assert(strstr(logs, "cash event sample after: bridge 0, manager absent"));
     assert(redraw() == 0 && queued == 2 && read64(INST + 0x18) == 12345);
@@ -114,6 +119,14 @@ int main(void) {
     m = setup(); m->iv_item = 0xa1768710; store(TABLE, &m->iv_item, 4);
     assert(mod_apply(m, 1, 0, 8765) == 0 && queued == 0); assert(redraw() == 0 && queued == 1);
     setup(); expected_quantity = 0; assert(redraw() == 0 && quantity_writes == 0);
+    for (int i = 0; i < g_nmods; i++) if (!strcmp(g_mods[i].id, "gta6_cash_redraw"))
+        assert(mod_apply(&g_mods[i], 1, 1, 0) == 0 && read64(pack->nh_mb + 8) == offset("cave"));
+    setup(); expected_quantity = 0; binding_status = 2; binding_mask = 0;
+    assert(redraw() != 0 && strstr(logs, "bridge disabled") && quantity_writes == 0);
+    setup(); expected_quantity = 0; binding_mask = 13;
+    assert(redraw() != 0 && strstr(logs, "wallet=0") && quantity_writes == 0);
+    setup(); expected_quantity = 0; *cell(pack->base + 0x8f69400) = 0xcc;
+    assert(redraw() != 0 && queued == 0 && *cell(pack->base + 0x8f69400) == 0xcc);
     mods_free(); puts("manual cash redraw: explicit action only, no quantity writes, script mailbox, failure/build guards: PASS");
     return 0;
 }

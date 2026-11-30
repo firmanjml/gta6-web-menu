@@ -1,6 +1,8 @@
 # Experimental cash redraw
 
-The separate **Experimental → Cash redraw → Run** action queues a generated 234-byte stub on the existing script-thread hook (mailbox flag 5). The stub resolves the current player's inventory, gathers all four balances, then invokes the game's cash-balance event emitter. It does not call the transaction-context routine or write inventory quantities. Setting cash or stash never triggers this action automatically.
+In **0.3.0-exp-cash4**, **Experimental → Cash redraw → Run** gathers current balances and also updates the live cash listener's bindings through the game's normal property setter. **Event only** retains the previous notification experiment. Both use the script-thread hook (mailbox flag 5); neither writes inventory quantities or runs automatically after a cash/stash write. Visible HUD success remains unverified.
+
+Run uses a new 642-byte stub at image `0x8F69400`, clear of the vehicle batch stub at `0x8F69800`, the unchanged 234-byte cash notification stub at `0x8F69A00`, and the ped stub at `0x8F69B00`. The original cash stub is called from the new stub to gather the amounts and emit the notification in the same locked script-thread visit.
 
 | Role | Module offset | VA with base 0x400000 |
 |---|---|---|
@@ -8,6 +10,9 @@ The separate **Experimental → Cash redraw → Run** action queues a generated 
 | Combined currency getter | `0x01ADDA40` | `0x01EDDA40` |
 | Category/item amount getter | `0x01ADDB30` | `0x01EDDB30` |
 | Four-balance event emitter | `0x03BA9540` | `0x03FA9540` |
+| Scoped property dispatch | `0x01A4EFF0` | `0x01E4EFF0` |
+| Typed balance setter callback | `0x06ED0690` | `0x072D0690` |
+| Normal property setter / dirty propagation | `0x01C72110` | `0x02072110` |
 | Generated stub location | `0x08F69A00` | `0x09369A00` |
 
 Offsets and entry signatures came from the supplied SELF, SHA-256 `421f81aa10f8b58c1999eccb700d62c104790cbde3fe5d72214b06586ba16a6c`, inspected with Ghidra 12.2 and source-byte disassembly. The emitter's four SysV arguments are combined currency, wallet, stash, and the sum of currency items `0x545AA73A` and `0x3CC9BCDC`. The combined getter has inventory-type-specific behavior; it must not be replaced with wallet plus stash.
@@ -17,6 +22,16 @@ The four entry signatures participate in the existing build check. The refresh r
 `cash refresh call completed` means the emitter returned; its event pool can still reject a notification, and HUD consumption has not been observed. Failure or timeout logs `cash redraw call did not complete` and leaves the action incomplete. A redraw failure does not change the previously written cash value or automatically retry an uncertain call.
 
 Console result reported on 2026-11-30: wallet writes of 10000, 5000 and 15000 were verified, and repeated notification calls read back those amounts with stash 20000. The user confirmed that the displayed cash stayed stale after pressing redraw. Thus this notification path did not refresh the HUD in that test; a returned call is not a successful redraw. The action remains available for comparison, but the actual HUD invalidation/consumer path is unresolved. The ped pool-scan correction does not change this cash implementation.
+
+## Synchronous binding experiment (`0.3.0-exp-cash4`)
+
+Further Ghidra tracing recovered the listener's four live binding locations and followed `0x6ED0690` into property lookup `0x1C73700` and setter `0x1C72110`. The setter writes through the property's virtual method, marks changed properties dirty and notifies dependencies. This is an engine property-update path; the final rendered cash widget has not been identified. See [the source-bound trace](cash-bindings-analysis.md).
+
+Run holds the existing native lock, walks event-`0x9A`'s routing tree (maximum 256 nodes and eight levels), and recognizes only records with callback `0x6EE5CA0`, matching owner/key and owner vtable `0xA1D94D0`. For each matching listener it reads the actual key and scope for all four balances, then calls scoped dispatch with the game's own typed callback. Dispatch checks the current property table; the callback checks type compatibility and calls the normal setter with its original flags. It does not force the bridge/storage gates or overwrite listener generations. It bypasses event queue delivery for these property writes, while retaining the old notification for comparison.
+
+The new `cash bindings:` line reports a reason, matching listener-record count and a four-bit setter-acceptance result. `wallet=1` means at least one live wallet binding's setter accepted the value; it does not prove a visible HUD change or even that a different value was stored. Disabled bridge, inactive property storage, missing listener, scan limit, or no accepted wallet binding leaves Run incomplete. A scan limit can occur after partial binding updates; the log retains those acceptance bits. **Event only** retains the old completion behavior.
+
+Six additional entry signatures cover dispatch, callback, lookup, setter, lock and unlock. Code installation requires empty or identical cave bytes. The new generated bytes execute in native tests against a nested route tree, nondefault live keys/scopes, accepted and rejected setters, inactive gates, absent state, malformed routing and depth bounds. These tests check the stub's ABI and guards; game helpers are mocks and no console HUD success is implied.
 
 Follow-up static trace: image `0x3BA9430` (configured VA `0x3FA9430`) is a no-argument wrapper that gathers the four balances and tail-jumps to the same emitter at image `0x3BA9540`. It supplies no additional HUD invalidation, so switching to that wrapper is not a different redraw experiment. The string `CashBal` at image `0x9C646D8` leads to a serialization routine at `0x832DFE0`; that alone does not establish a HUD update entry. Recovered pseudocode, disassembly and source-bound reference searches are saved under the external focused cash analysis directory.
 
@@ -30,6 +45,7 @@ Build and host checks:
 
 ```sh
 bash tools/stub/build-cash.sh     # regenerate src/stub_cash.h with GCC and binutils
+bash tools/stub/build-cash-bindings.sh
 make test
 make ps5 PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk
 ```
@@ -41,6 +57,6 @@ Console validation:
 1. Load the supported story-mode build and connect the menu. Verify that the game build is accepted.
 2. While unpaused, set wallet cash to a small distinct value. Check the menu's verified amount and note whether the in-game HUD remains stale. The write does not trigger redraw.
 3. Select **Experimental → Cash redraw → Run**, then check the HUD without making a deposit or withdrawal.
-4. Look for `cash refresh call completed`; record whether the HUD changed. The call and the visual result are separate observations.
+4. Look for `cash bindings:` and its accepted wallet/stash bits, then record whether the HUD changed. The setters and the visual result are separate observations. **Event only** can repeat the earlier notification experiment without the new synchronous writes.
 5. Repeat with home stash, then check that the displayed wallet and other currency values remain correct. Confirm existing vehicle spawning still works afterward.
 6. If the refresh is skipped or times out, retain the log and verify the written amount before retrying. A successful cash write is not reported as failed because redraw could not be confirmed.
