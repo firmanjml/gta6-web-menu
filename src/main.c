@@ -28,7 +28,8 @@
 typedef struct notify_request { char useless1[45]; char message[3075]; } notify_request_t;
 int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
 static void notify(const char *msg) {
-    notify_request_t req; memset(&req, 0, sizeof req);
+    notify_request_t req;
+    memset(&req, 0, sizeof req);
     snprintf(req.message, sizeof req.message, "%s", msg);
     sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
 }
@@ -39,9 +40,13 @@ static void notify(const char *msg) { (void)msg; }
 /* this machine's LAN address: the source address the system would use for an outside destination
  * (connect() on a UDP socket sends nothing). Returns 0 if there is no route. */
 static int lan_ip(char *out, size_t len) {
-    int s = socket(AF_INET, SOCK_DGRAM, 0); int ok = 0;
-    struct sockaddr_in a; memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET; a.sin_port = htons(53); inet_pton(AF_INET, "192.0.2.1", &a.sin_addr);
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    int ok = 0;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(53);
+    inet_pton(AF_INET, "192.0.2.1", &a.sin_addr);
     socklen_t sl = sizeof a;
     if (s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0 && getsockname(s, (struct sockaddr *)&a, &sl) == 0 &&
         a.sin_addr.s_addr != 0 && inet_ntop(AF_INET, &a.sin_addr, out, (socklen_t)len)) ok = 1;
@@ -54,17 +59,22 @@ int main(int argc, char **argv) {
     setvbuf(stderr, NULL, _IOLBF, 0);
 
     /* usage (Linux): gta6-web-menu [ps5-ip] [http-port]. On the PS5 there are no arguments. */
-    const char *host = "127.0.0.1"; int port = DEFAULT_PORT;
+    const char *host = "127.0.0.1";
+    int port = DEFAULT_PORT;
 #ifdef __PROSPERO__
     const char *platform = "ps5";
-    (void)argc; (void)argv;
+    (void)argc;
+    (void)argv;
 #else
     const char *platform = "linux";
     if (argc > 1) host = argv[1];
     if (argc > 2) port = atoi(argv[2]);
     if (getenv("GTA6_REMOTE_PORT")) port = atoi(getenv("GTA6_REMOTE_PORT"));
     struct in_addr chk;
-    if (inet_pton(AF_INET, host, &chk) != 1 || port < 1 || port > 65535) { fprintf(stderr, "usage: %s [ps5-ip] [http-port]\n", argv[0]); return 2; }
+    if (inet_pton(AF_INET, host, &chk) != 1 || port < 1 || port > 65535) {
+        fprintf(stderr, "usage: %s [ps5-ip] [http-port]\n", argv[0]);
+        return 2;
+    }
 #endif
 
     app_init(platform, host);

@@ -1,6 +1,7 @@
 // GTA VI Web Menu: the page. A trainer-style menu: a stack of submenus, each a list of rows.
-// It polls /api/state and sends row presses to /api/*. The server runs one job at a time, so the page
-// only has to show what it reports.
+// It sends row presses to /api/* and shows what the server reports. The server runs one job at a time.
+// A press is answered with the finished state (the POST waits for the job), so nothing is polled for;
+// while a long job runs (a model load) the page long-polls and is told the moment something changes.
 //
 // Touch: tap a row. Keyboard: Up/Down move, Enter or Right selects, Backspace/Escape/Left goes back.
 'use strict';
@@ -21,34 +22,58 @@ const RESULT = {
 };
 const PED_RESULT = {
   ok: (n) => `Created ${n} and verified it as your current character.`,
-  unconfirmed: (n) => `Creation or the switch to ${n} was not confirmed. A queued ped may appear later. Check the log before trying again.`,
+  unconfirmed: (n) =>
+    `Creation or the switch to ${n} was not confirmed. A queued ped may appear later. Check the log before trying again.`,
   timeout: (n, s) => `${n} did not load within ${s} s. Nothing was created and the request was released.`,
   unknown_model: (n) => `This game build has no model for ${n}.`,
   not_picked_up: () => 'The script call did not complete. A queued ped may still appear; check the log.',
   error: () => 'Ped creation or switching failed. Open the log for details.',
 };
 const PED_NOTE = 'Save before changing character. Use on foot.';
-const PHASE = { preparing: 'Preparing', loading: 'Loading model', spawning: 'Spawning', releasing: 'Releasing the model request' };
+const PHASE = {
+  preparing: 'Preparing',
+  loading: 'Loading model',
+  spawning: 'Spawning',
+  releasing: 'Releasing the model request',
+};
 
 const $ = (id) => document.getElementById(id);
 const store = {
-  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  get(k, d) {
+    try {
+      return localStorage.getItem(k) ?? d;
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* private mode */
+    }
+  },
 };
 
-let state = null;            // last /api/state
+let state = null; // last /api/state
 let reachable = true;
-let seq = 0;                 // last log line received
+let seq = 0; // last log line received
 let logText = '';
 let vehicles = [];
-const pickedBy = new Map();  // card id -> chosen model hash
-const getPicked = (cid) => { if (!pickedBy.has(cid)) pickedBy.set(cid, store.get('pick:' + cid, '')); return pickedBy.get(cid); };
-const setPicked = (cid, h) => { pickedBy.set(cid, h); store.set('pick:' + cid, h); };
-let note = null;             // {text, kind}: a short message for the footer (validation, busy, not connected)
-let stack = ['main'];        // open menus, last = visible
-const cursor = new Map();    // menu id -> highlighted row index
-const fields = new Map();    // field key -> typed text (survives re-renders)
-let drawn = '';              // signature of the rows currently in the DOM
+const pickedBy = new Map(); // card id -> chosen model hash
+const getPicked = (cid) => {
+  if (!pickedBy.has(cid)) pickedBy.set(cid, store.get('pick:' + cid, ''));
+  return pickedBy.get(cid);
+};
+const setPicked = (cid, h) => {
+  pickedBy.set(cid, h);
+  store.set('pick:' + cid, h);
+};
+let note = null; // {text, kind}: a short message for the footer (validation, busy, not connected)
+let stack = ['main']; // open menus, last = visible
+const cursor = new Map(); // menu id -> highlighted row index
+const fields = new Map(); // field key -> typed text (survives re-renders)
+let drawn = ''; // signature of the rows currently in the DOM
 let items = [];
 
 function el(tag, attrs = {}, ...kids) {
@@ -64,29 +89,77 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 async function api(method, path) {
-  const r = await fetch(path, { method, headers: method === 'POST' ? { 'X-Live-Remote': '1' } : {}, cache: 'no-store' });
+  const r = await fetch(path, {
+    method,
+    headers: method === 'POST' ? { 'X-Live-Remote': '1' } : {},
+    cache: 'no-store',
+  });
   let body = null;
-  try { body = await r.json(); } catch { /* not JSON */ }
+  try {
+    body = await r.json();
+  } catch {
+    /* not JSON */
+  }
   return { ok: r.ok, status: r.status, body };
 }
 
+// Takes a state object from the server. An answer that is older than what is already shown (a poll that
+// was on its way when a press was answered) is dropped; "boot" changes when the menu program was restarted.
+function applyState(b) {
+  if (!b || !Array.isArray(b.cards)) return false;
+  if (state && b.boot === state.boot && b.rev < state.rev) return true;
+  if (state && (b.boot !== state.boot || b.seq < seq)) {
+    seq = 0;
+    logText = '';
+  } // the menu was restarted
+  state = b;
+  reachable = true;
+  if (b.log.length) {
+    logText += b.log.map((l) => l.t).join('\n') + '\n';
+    if (logText.length > 60000) logText = logText.slice(-40000);
+  }
+  seq = b.seq;
+  return true;
+}
+
 // One POST at a time from this page; the server also refuses a second job with 409 "busy".
-let sending = false;
-async function act(path) {
+// wait: the server answers when the job is done (or after 2 s) and sends the new state along.
+let sending = false,
+  slow = false; // slow: the answer is taking a while, show "Working…"
+async function act(path, wait = true) {
   if (sending) return;
   sending = true;
   note = null;
+  let fresh = false;
+  const late = setTimeout(() => {
+    slow = true;
+    render();
+  }, 150);
   try {
-    const r = await api('POST', path);
+    const r = await api('POST', wait ? `${path}${path.includes('?') ? '&' : '?'}wait=1&since=${seq}` : path);
     if (!r.ok) {
       const err = r.body && r.body.error;
-      note = { kind: 'warn', text: err === 'busy' ? 'Another action is still running.' : err === 'not_connected' ? 'Connect first.' : 'Request failed.' };
-    }
+      note = {
+        kind: 'warn',
+        text:
+          err === 'busy'
+            ? 'Another action is still running.'
+            : err === 'not_connected'
+              ? 'Connect first.'
+              : 'Request failed.',
+      };
+    } else if (r.body && r.body.state) fresh = applyState(r.body.state);
   } catch {
     note = { kind: 'bad', text: 'Menu not reachable.' };
   }
+  clearTimeout(late);
+  slow = false;
   sending = false;
-  await poll();
+  if (fresh) {
+    render();
+    if (state.busy) poll();
+    else schedule();
+  } else await poll();
 }
 
 const canAct = () => !!state && reachable && !!state.connected && !state.busy && state.game.verified >= 0;
@@ -99,7 +172,7 @@ function stateText(c) {
   if (c.status === 'err') return 'Read error';
   if (c.status === 'partial') return 'Partial';
   if (c.type === 'check') return c.status === 'on' ? 'ON' : 'OFF';
-  if (c.type === 'invitem' || c.type === 'value') return c.status === 'on' ? c.text : '';
+  if (c.type === 'invitem') return c.status === 'on' ? c.text : '';
   if (c.type === 'ncall') {
     if (c.id === 'gta6_ped_nearby' && c.text === 'Player changed') return 'Changed';
     if (c.id === 'gta6_ped_restore' && c.text === 'Original character restored') return 'Restored';
@@ -112,9 +185,30 @@ function stateText(c) {
 }
 const valClass = (s) => (s === 'ON' ? 'on' : s === 'OFF' ? 'off' : '');
 
-function open(id) { stack.push(id); note = null; render(); }
-function back() { if (stack.length > 1) { stack.pop(); note = null; render(); } }
-function need() { note = { kind: 'warn', text: state && state.connected ? (state.busy ? 'Another action is still running.' : 'Blocked: unsupported game version.') : 'Connect first.' }; render(); }
+function open(id) {
+  stack.push(id);
+  note = null;
+  render();
+}
+function back() {
+  if (stack.length > 1) {
+    stack.pop();
+    note = null;
+    render();
+  }
+}
+function need() {
+  note = {
+    kind: 'warn',
+    text:
+      state && state.connected
+        ? state.busy
+          ? 'Another action is still running.'
+          : 'Blocked: unsupported game version.'
+        : 'Connect first.',
+  };
+  render();
+}
 function connect() {
   const host = (fields.get('host') ?? '').trim();
   if (state) store.set('host:' + state.app.platform, host);
@@ -126,84 +220,194 @@ function connect() {
 function menuMain() {
   const rows = [];
   const on = state.connected;
-  rows.push({ label: 'Connection', val: on ? 'Connected' : 'Not connected', cls: on ? 'on' : 'off', kind: 'sub', run: () => open('conn'),
-    desc: on ? 'Connected to ps5debug and the game.' : 'Load ps5debug, start the game, then connect. Connecting only reads.' });
+  rows.push({
+    label: 'Connection',
+    val: on ? 'Connected' : 'Not connected',
+    cls: on ? 'on' : 'off',
+    kind: 'sub',
+    run: () => open('conn'),
+    desc: on
+      ? 'Connected to ps5debug and the game.'
+      : 'Load ps5debug, start the game, then connect. Connecting only reads.',
+  });
   const sp = state.cards.find((c) => c.type === 'vspawn');
-  if (sp) rows.push({ label: 'Vehicle Spawner', val: `${sp.nveh} ›`, kind: 'sub', run: () => open('spawn:' + sp.id), desc: sp.hint_en });
+  if (sp)
+    rows.push({
+      label: 'Vehicle Spawner',
+      val: `${sp.nveh} ›`,
+      kind: 'sub',
+      run: () => open('spawn:' + sp.id),
+      desc: sp.hint_en,
+    });
   for (const cat of CAT_ORDER) {
     const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
-    if (n) rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
+    if (n)
+      rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
   }
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };
 }
 
 function menuConn() {
-  const on = state.connected, rows = [];
+  const on = state.connected,
+    rows = [];
   const fw = state.dbg.fw ? `${Math.floor(state.dbg.fw / 100)}.${String(state.dbg.fw % 100).padStart(2, '0')}` : '';
   if (!on) {
     if (!fields.has('host')) fields.set('host', store.get('host:' + state.app.platform, state.host || ''));
-    rows.push({ kind: 'field', key: 'host', placeholder: '127.0.0.1', mode: 'decimal', go: 'Connect', run: connect, dis: !!state.busy,
+    rows.push({
+      kind: 'field',
+      key: 'host',
+      placeholder: '127.0.0.1',
+      mode: 'decimal',
+      go: 'Connect',
+      run: connect,
+      dis: !!state.busy,
       label: state.app.platform === 'ps5' ? 'ps5debug address' : 'PS5 IP address',
-      desc: state.app.platform === 'ps5' ? 'ps5debug address. Leave 127.0.0.1 when the menu runs on the console.' : 'The IP address of your PS5.' });
+      desc:
+        state.app.platform === 'ps5'
+          ? 'ps5debug address. Leave 127.0.0.1 when the menu runs on the console.'
+          : 'The IP address of your PS5.',
+    });
   } else {
-    rows.push({ label: 'Disconnect', val: state.host, kind: 'action', dis: !!state.busy, run: () => act('/api/disconnect'), desc: 'Closes the ps5debug connection. The game keeps its current changes.' });
+    rows.push({
+      label: 'Disconnect',
+      val: state.host,
+      kind: 'action',
+      dis: !!state.busy,
+      run: () => act('/api/disconnect'),
+      desc: 'Closes the ps5debug connection. The game keeps its current changes.',
+    });
   }
-  rows.push({ label: 'Game', val: !on ? '—' : state.game.verified < 0 ? 'Unsupported version' : `${state.game.id} ${state.game.version}`, cls: on && state.game.verified < 0 ? 'off' : '', kind: 'info' });
-  rows.push({ label: 'Debugger', val: on ? (state.dbg.brand ? state.dbg.brand.replace(/ \[.*$/, '') : `ps5debug ${state.dbg.version}`) : '—', kind: 'info' });
+  rows.push({
+    label: 'Game',
+    val: !on ? '—' : state.game.verified < 0 ? 'Unsupported version' : `${state.game.id} ${state.game.version}`,
+    cls: on && state.game.verified < 0 ? 'off' : '',
+    kind: 'info',
+  });
+  rows.push({
+    label: 'Debugger',
+    val: on ? (state.dbg.brand ? state.dbg.brand.replace(/ \[.*$/, '') : `ps5debug ${state.dbg.version}`) : '—',
+    kind: 'info',
+  });
   rows.push({ label: 'Firmware', val: on && fw ? fw : '—', kind: 'info' });
   rows.push({ label: 'Menu', val: `${state.app.version} · ${state.app.platform}`, kind: 'info' });
   return { title: 'Connection', rows, desc: NOTE };
 }
 
 function cardRow(c) {
-  const st = stateText(c), opts = visibleOpts(c), ok = canAct();
+  const st = stateText(c),
+    opts = visibleOpts(c),
+    ok = canAct();
   const id = encodeURIComponent(c.id);
   if (c.type === 'check') {
-    return { label: c.name, val: st || 'OFF', cls: valClass(st || 'OFF'), kind: 'action', dis: !ok, desc: c.hint_en,
-      run: () => act(c.status === 'on' ? `/api/off?id=${id}` : `/api/apply?id=${id}`) };
+    return {
+      label: c.name,
+      val: st || 'OFF',
+      cls: valClass(st || 'OFF'),
+      kind: 'action',
+      dis: !ok,
+      desc: c.hint_en,
+      run: () => act(c.status === 'on' ? `/api/off?id=${id}` : `/api/apply?id=${id}`),
+    };
   }
   if (!c.input && opts.length === 1) {
-    return { label: c.name, val: st || optName(opts[0]), kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${opts[0].k}`) };
+    return {
+      label: c.name,
+      val: st || optName(opts[0]),
+      kind: 'action',
+      dis: !ok,
+      desc: c.hint_en,
+      run: () => act(`/api/apply?id=${id}&opt=${opts[0].k}`),
+    };
   }
-  return { label: c.name, val: (st ? st + ' ' : '') + '›', cls: valClass(st), kind: 'sub', desc: c.hint_en, run: () => open('card:' + c.id) };
+  return {
+    label: c.name,
+    val: (st ? st + ' ' : '') + '›',
+    cls: valClass(st),
+    kind: 'sub',
+    desc: c.hint_en,
+    run: () => open('card:' + c.id),
+  };
 }
 
 function menuCat(cat) {
-  return { title: cat, rows: state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').map((c) =>
-    c.type === 'pspawn' ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en } : cardRow(c)) };
+  return {
+    title: cat,
+    rows: state.cards
+      .filter((c) => c.cat === cat && c.type !== 'vspawn')
+      .map((c) =>
+        c.type === 'pspawn'
+          ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en }
+          : cardRow(c),
+      ),
+  };
 }
 
 function menuCard(cid) {
   const c = state.cards.find((x) => x.id === cid);
   if (!c) return { title: '?', rows: [] };
-  const rows = [], ok = canAct(), id = encodeURIComponent(c.id);
+  const rows = [],
+    ok = canAct(),
+    id = encodeURIComponent(c.id);
   if (c.input) {
-    const isTime = c.input.kind === 'time', key = 'in:' + c.id;
+    const isTime = c.input.kind === 'time',
+      key = 'in:' + c.id;
     if (!fields.has(key)) fields.set(key, isTime ? '12:00' : String(c.input.def));
-    rows.push({ kind: 'field', key, label: c.name, mode: isTime ? 'numeric' : 'decimal', go: 'Apply', dis: !ok, desc: c.hint_en,
+    rows.push({
+      kind: 'field',
+      key,
+      label: c.name,
+      mode: isTime ? 'numeric' : 'decimal',
+      go: 'Apply',
+      dis: !ok,
+      desc: c.hint_en,
       run: () => {
-        const raw = fields.get(key) ?? ''; let v;
+        const raw = fields.get(key) ?? '';
+        let v;
         if (isTime) {
           const m = /^\s*(\d{1,2}):(\d{1,2})\s*$/.exec(raw);
-          if (!m || +m[1] > 23 || +m[2] > 59) { note = { kind: 'warn', text: 'Time must look like 08:30.' }; return render(); }
+          if (!m || +m[1] > 23 || +m[2] > 59) {
+            note = { kind: 'warn', text: 'Time must look like 08:30.' };
+            return render();
+          }
           v = +m[1] * 60 + +m[2];
         } else {
           v = Number(raw.replace(/,/g, ''));
-          if (!raw.trim() || !Number.isFinite(v)) { note = { kind: 'warn', text: 'Type a number.' }; return render(); }
+          if (!raw.trim() || !Number.isFinite(v)) {
+            note = { kind: 'warn', text: 'Type a number.' };
+            return render();
+          }
         }
         act(`/api/apply?id=${id}&opt=${c.inopt ?? 0}&value=${v}`);
-      } });
+      },
+    });
   }
   const searchKey = 'options:' + c.id;
   const query = c.searchable ? (fields.get(searchKey) ?? '').trim().toLowerCase() : '';
-  if (c.searchable) rows.push({ kind: 'field', key: searchKey, label: 'Search weapons', placeholder: 'Search weapons', type: 'search', filter: true, desc: 'Filter by weapon name, item name or group.' });
+  if (c.searchable)
+    rows.push({
+      kind: 'field',
+      key: searchKey,
+      label: 'Search weapons',
+      placeholder: 'Search weapons',
+      type: 'search',
+      filter: true,
+      desc: 'Filter by weapon name, item name or group.',
+    });
   let matches = 0;
   for (const o of visibleOpts(c)) {
     if (query && ![optName(o), o.item || '', o.group || ''].some((v) => v.toLowerCase().includes(query))) continue;
     matches++;
     const sel = state.connected && c.sel === o.k;
-    rows.push({ label: optName(o), val: c.searchable ? (o.group || '') : sel ? '●' : '', cls: sel ? 'mark' : '', kind: 'action', dis: !ok, desc: c.hint_en, run: () => act(`/api/apply?id=${id}&opt=${o.k}`) });
+    rows.push({
+      label: optName(o),
+      val: c.searchable ? o.group || '' : sel ? '●' : '',
+      cls: sel ? 'mark' : '',
+      kind: 'action',
+      dis: !ok,
+      desc: c.hint_en,
+      run: () => act(`/api/apply?id=${id}&opt=${o.k}`),
+    });
   }
   if (c.searchable && !matches) rows.push({ kind: 'info', label: 'No weapons match.', val: '' });
   const st = stateText(c);
@@ -212,20 +416,48 @@ function menuCard(cid) {
 
 function menuSpawn(cid) {
   const c = state.cards.find((x) => x.id === cid);
-  const ped = c && c.type === 'pspawn', key = 'q:' + cid;
+  const ped = c && c.type === 'pspawn',
+    key = 'q:' + cid;
   const q = (fields.get(key) ?? '').trim().toLowerCase();
-  const rows = [{ kind: 'field', key, label: 'Search', placeholder: ped ? 'Search people and animals' : 'Search vehicles', type: 'search', filter: true, desc: 'Type to filter the list.' }];
+  const rows = [
+    {
+      kind: 'field',
+      key,
+      label: 'Search',
+      placeholder: ped ? 'Search people and animals' : 'Search vehicles',
+      type: 'search',
+      filter: true,
+      desc: 'Type to filter the list.',
+    },
+  ];
   const restore = ped && state.cards.find((x) => x.id === 'gta6_ped_restore');
   if (restore) rows.push(cardRow(restore));
-  const mine = vehicles.filter((v) => v.card === cid && (!q || vehName(v).toLowerCase().includes(q) || v.model.includes(q) || (v.group || '').toLowerCase().includes(q)));
-  for (const v of mine) rows.push({ kind: 'veh', label: vehName(v), val: ped ? (v.group || '') : (v.display ? v.model : ''), hash: v.hash, picked: v.hash === getPicked(cid),
-    desc: ped ? `${v.model} · ${PED_NOTE}` : (c ? c.hint_en : ''),
-    run: () => { setPicked(cid, v.hash); note = null; render(); } });
+  const mine = vehicles.filter(
+    (v) =>
+      v.card === cid &&
+      (!q || vehName(v).toLowerCase().includes(q) || v.model.includes(q) || (v.group || '').toLowerCase().includes(q)),
+  );
+  for (const v of mine)
+    rows.push({
+      kind: 'veh',
+      label: vehName(v),
+      val: ped ? v.group || '' : v.display ? v.model : '',
+      hash: v.hash,
+      picked: v.hash === getPicked(cid),
+      desc: ped ? `${v.model} · ${PED_NOTE}` : c ? c.hint_en : '',
+      run: () => {
+        setPicked(cid, v.hash);
+        note = null;
+        render();
+      },
+    });
   if (!mine.length) rows.push({ kind: 'info', label: 'Nothing matches.', val: '' });
   return { title: ped ? 'Ped Models' : 'Vehicle Spawner', rows, spawn: cid };
 }
 
-function menuLog() { return { title: 'Log', rows: [{ kind: 'log' }], desc: 'Newest lines are at the bottom.' }; }
+function menuLog() {
+  return { title: 'Log', rows: [{ kind: 'log' }], desc: 'Newest lines are at the bottom.' };
+}
 
 function currentMenu() {
   const id = stack[stack.length - 1];
@@ -251,7 +483,11 @@ function activate(i) {
   const r = items[i];
   if (!r || !selectable(r)) return;
   cursor.set(stack[stack.length - 1], i);
-  if (r.kind === 'field') { const inp = $('list').querySelector(`[data-i="${i}"] input`); if (inp) inp.focus(); return render(); }
+  if (r.kind === 'field') {
+    const inp = $('list').querySelector(`[data-i="${i}"] input`);
+    if (inp) inp.focus();
+    return render();
+  }
   if (r.dis) return need();
   r.run();
 }
@@ -259,19 +495,44 @@ function activate(i) {
 // Text-box rows are kept as the same DOM nodes across redraws (keyed by menu + field key): recreating an
 // input while someone types in it loses characters, focus and the on-screen keyboard.
 function fieldRow(id, r, i) {
-  const list = $('list'); const k = id + '|' + r.key;
+  const list = $('list');
+  const k = id + '|' + r.key;
   let row = [...list.children].find((n) => n.dataset && n.dataset.fk === k);
   if (!row) {
-    const inp = el('input', { type: r.type || 'text', inputmode: r.mode || 'text', autocomplete: 'off', spellcheck: 'false', placeholder: r.placeholder || '', 'aria-label': r.label, 'data-key': r.key });
+    const inp = el('input', {
+      type: r.type || 'text',
+      inputmode: r.mode || 'text',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      placeholder: r.placeholder || '',
+      'aria-label': r.label,
+      'data-key': r.key,
+    });
     inp.value = fields.get(r.key) ?? '';
     row = el('div', { class: 'row field', 'data-fk': k }, inp);
-    inp.addEventListener('input', () => { fields.set(row._r.key, inp.value); if (row._r.filter) cursor.set(id, +row.dataset.i); render(); });
-    inp.addEventListener('focus', () => { if (cursor.get(id) !== +row.dataset.i) { cursor.set(id, +row.dataset.i); render(); } });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && row._r.run) { e.preventDefault(); row._r.dis ? need() : row._r.run(); } });
+    inp.addEventListener('input', () => {
+      fields.set(row._r.key, inp.value);
+      if (row._r.filter) cursor.set(id, +row.dataset.i);
+      render();
+    });
+    inp.addEventListener('focus', () => {
+      if (cursor.get(id) !== +row.dataset.i) {
+        cursor.set(id, +row.dataset.i);
+        render();
+      }
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && row._r.run) {
+        e.preventDefault();
+        row._r.dis ? need() : row._r.run();
+      }
+    });
     if (r.go) row.append(el('button', { class: 'go', type: 'button', text: r.go, onclick: () => row._r.run() }));
   }
-  row._r = r; row.dataset.i = i;
-  const go = row.querySelector('.go'); if (go) go.disabled = !!r.dis;
+  row._r = r;
+  row.dataset.i = i;
+  const go = row.querySelector('.go');
+  if (go) go.disabled = !!r.dis;
   return row;
 }
 
@@ -280,53 +541,120 @@ function drawRows(id, cur) {
   const want = items.map((r, i) => {
     if (r.kind === 'log') return el('pre', { class: 'logtext', text: logText || 'Nothing yet.' });
     if (r.kind === 'field') return fieldRow(id, r, i);
-    const row = el(r.kind === 'info' ? 'div' : 'button', {
-      class: 'row' + (r.kind === 'info' ? ' info' : '') + (i === cur ? ' cur' : '') + (r.dis || r.dis2 ? ' dis' : '') + (r.picked ? ' picked' : ''),
-      type: r.kind === 'info' ? null : 'button', role: 'option', 'aria-selected': String(i === cur), 'aria-disabled': r.dis ? 'true' : null, tabindex: '-1', 'data-i': i,
-    }, el('span', { class: 'label', text: r.label }), el('span', { class: 'val ' + (r.cls || ''), text: r.val || '' }));
+    const row = el(
+      r.kind === 'info' ? 'div' : 'button',
+      {
+        class:
+          'row' +
+          (r.kind === 'info' ? ' info' : '') +
+          (i === cur ? ' cur' : '') +
+          (r.dis || r.dis2 ? ' dis' : '') +
+          (r.picked ? ' picked' : ''),
+        type: r.kind === 'info' ? null : 'button',
+        role: 'option',
+        'aria-selected': String(i === cur),
+        'aria-disabled': r.dis ? 'true' : null,
+        tabindex: '-1',
+        'data-i': i,
+      },
+      el('span', { class: 'label', text: r.label }),
+      el('span', { class: 'val ' + (r.cls || ''), text: r.val || '' }),
+    );
     if (r.kind !== 'info') row.addEventListener('click', () => activate(i));
     return row;
   });
-  const keep = new Set(want); const top = list.scrollTop;
+  const keep = new Set(want);
+  const top = list.scrollTop;
   for (const n of [...list.children]) if (!keep.has(n)) n.remove();
-  want.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] || null); });   // kept nodes that are already in place are not touched
+  want.forEach((n, i) => {
+    if (list.children[i] !== n) list.insertBefore(n, list.children[i] || null);
+  }); // kept nodes that are already in place are not touched
   list.scrollTop = top;
 }
 
 function drawSpawnBar(cid) {
-  const box = $('action'); const sp = state.spawn;
-  const card = state.cards.find((x) => x.id === cid); const ped = card && card.type === 'pspawn';
+  const box = $('action');
+  const sp = state.spawn;
+  const card = state.cards.find((x) => x.id === cid);
+  const ped = card && card.type === 'pspawn';
   const picked = getPicked(cid);
   const v = vehicles.find((x) => x.hash === picked && x.card === cid);
-  const mine = sp.id === cid, running = mine && sp.phase !== 'idle';
+  const mine = sp.id === cid,
+    running = mine && sp.phase !== 'idle';
   const verb = ped ? 'Spawn & become' : 'Spawn';
-  const btn = el('button', { class: 'spawn-btn', type: 'button', id: 'spawn', disabled: !canAct() || !v || running,
-    text: running ? (ped ? 'Working…' : 'Spawning…') : v ? `${verb} ${vehName(v)}` : (ped ? 'Pick a model' : 'Pick a vehicle') });
+  const btn = el('button', {
+    class: 'spawn-btn',
+    type: 'button',
+    id: 'spawn',
+    disabled: !canAct() || !v || running,
+    text: running
+      ? ped
+        ? 'Working…'
+        : 'Spawning…'
+      : v
+        ? `${verb} ${vehName(v)}`
+        : ped
+          ? 'Pick a model'
+          : 'Pick a vehicle',
+  });
   btn.addEventListener('click', () => {
     if (!v) return;
-    btn.disabled = true;                 // no second request while this one is on its way
-    act(`/api/spawn?id=${encodeURIComponent(cid)}&hash=${picked}${ped ? '&opts=1' : ''}`);
+    btn.disabled = true; // no second request while this one is on its way
+    act(`/api/spawn?id=${encodeURIComponent(cid)}&hash=${picked}${ped ? '&opts=1' : ''}`, false); // a spawn shows its progress: do not wait for the end
   });
   box.replaceChildren(btn);
-  if (running) box.append(el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, sp.timeout ? (sp.ms / sp.timeout) * 100 : 0)}%` })));
+  if (running)
+    box.append(
+      el(
+        'div',
+        { class: 'bar' },
+        el('i', { style: `width:${Math.min(100, sp.timeout ? (sp.ms / sp.timeout) * 100 : 0)}%` }),
+      ),
+    );
   box.hidden = false;
   // the result gets its own line under the button, so the row description below stays readable
   let res = null;
-  if (running) res = { kind: '', text: `${ped && sp.phase === 'spawning' ? 'Creating' : PHASE[sp.phase] || ''}: ${sp.display}${sp.phase === 'loading' ? ` · ${(sp.ms / 1000).toFixed(1)} s` : ''}` };
+  if (running)
+    res = {
+      kind: '',
+      text: `${ped && sp.phase === 'spawning' ? 'Creating' : PHASE[sp.phase] || ''}: ${sp.display}${sp.phase === 'loading' ? ` · ${(sp.ms / 1000).toFixed(1)} s` : ''}`,
+    };
   else if (mine && sp.result !== 'none') {
-    const kind = sp.result === 'ok' ? 'ok' : ['unconfirmed', 'floating', 'timeout', 'not_in_game', 'not_picked_up'].includes(sp.result) ? 'warn' : 'bad';
+    const kind =
+      sp.result === 'ok'
+        ? 'ok'
+        : ['unconfirmed', 'floating', 'timeout', 'not_in_game', 'not_picked_up'].includes(sp.result)
+          ? 'warn'
+          : 'bad';
     const table = ped ? { ...RESULT, ...PED_RESULT } : RESULT;
     res = { kind, text: (table[sp.result] || table.error)(sp.display, Math.round((sp.timeout || 6000) / 1000)) };
   } else if (!state.connected) res = { kind: 'warn', text: 'Connect first.' };
-  if (res) box.append(el('p', { class: 'result ' + res.kind, id: 'result', role: 'status', 'aria-live': 'polite', text: res.text }));
+  if (res)
+    box.append(
+      el('p', { class: 'result ' + res.kind, id: 'result', role: 'status', 'aria-live': 'polite', text: res.text }),
+    );
 }
 
 function render() {
   const dot = $('dot');
-  if (!state) { $('conn-text').textContent = reachable ? 'Loading…' : 'Menu not reachable'; dot.className = 'dot' + (reachable ? '' : ' bad'); return; }
-  const on = !!state.connected, busy = !!state.busy, bad = on && state.game.verified < 0;
+  if (!state) {
+    $('conn-text').textContent = reachable ? 'Loading…' : 'Menu not reachable';
+    dot.className = 'dot' + (reachable ? '' : ' bad');
+    return;
+  }
+  const on = !!state.connected,
+    busy = !!state.busy || slow,
+    bad = on && state.game.verified < 0;
   dot.className = 'dot' + (!reachable ? ' bad' : busy ? ' busy' : bad ? ' bad' : on ? ' on' : '');
-  $('conn-text').textContent = !reachable ? 'Menu not reachable' : busy ? 'Working…' : bad ? 'Unsupported game version · everything is blocked' : on ? 'Connected · game running' : 'Not connected';
+  $('conn-text').textContent = !reachable
+    ? 'Menu not reachable'
+    : busy
+      ? 'Working…'
+      : bad
+        ? 'Unsupported game version · everything is blocked'
+        : on
+          ? 'Connected · game running'
+          : 'Not connected';
 
   const id = stack[stack.length - 1];
   const menu = currentMenu();
@@ -334,10 +662,20 @@ function render() {
   const cur = clampCursor(id);
   $('title').textContent = menu.title;
   $('back').hidden = stack.length < 2;
-  const total = items.filter(selectable).length, pos = items.slice(0, cur + 1).filter(selectable).length;
+  const total = items.filter(selectable).length,
+    pos = items.slice(0, cur + 1).filter(selectable).length;
   $('count').textContent = total && id !== 'log' ? `${pos} / ${total}` : '';
 
-  const sig = id + '|' + cur + '|' + (id === 'log' ? logText.length : items.map((r) => [r.kind, r.label, r.val, r.cls, r.dis || r.dis2 ? 1 : 0, r.picked ? 1 : 0].join('~')).join('|'));
+  const sig =
+    id +
+    '|' +
+    cur +
+    '|' +
+    (id === 'log'
+      ? logText.length
+      : items
+          .map((r) => [r.kind, r.label, r.val, r.cls, r.dis || r.dis2 ? 1 : 0, r.picked ? 1 : 0].join('~'))
+          .join('|'));
   if (sig !== drawn) {
     const sameMenu = drawn.split('|')[0] === id;
     drawRows(id, cur);
@@ -348,7 +686,8 @@ function render() {
     if (row && sameMenu && lastInput === 'key') row.scrollIntoView({ block: 'nearest' });
   }
 
-  if (menu.spawn) drawSpawnBar(menu.spawn); else $('action').hidden = true;
+  if (menu.spawn) drawSpawnBar(menu.spawn);
+  else $('action').hidden = true;
   const r = items[cur];
   const desc = $('desc');
   const show = note || { kind: '', text: (r && r.desc) || menu.desc || NOTE };
@@ -363,39 +702,59 @@ document.addEventListener('keydown', (e) => {
   const id = stack[stack.length - 1];
   const move = (d) => {
     let i = cursor.get(id) ?? 0;
-    for (let n = 0; n < items.length; n++) { i = (i + d + items.length) % items.length; if (selectable(items[i])) break; }
-    cursor.set(id, i); lastInput = 'key';
+    for (let n = 0; n < items.length; n++) {
+      i = (i + d + items.length) % items.length;
+      if (selectable(items[i])) break;
+    }
+    cursor.set(id, i);
+    lastInput = 'key';
     if (typing) e.target.blur();
     render();
   };
-  if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-  else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-  else if (typing) { if (e.key === 'Escape') e.target.blur(); }
-  else if (e.key === 'Enter' || e.key === 'ArrowRight') {
-    e.preventDefault(); lastInput = 'key';
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    move(1);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    move(-1);
+  } else if (typing) {
+    if (e.key === 'Escape') e.target.blur();
+  } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    lastInput = 'key';
     const r = items[cursor.get(id)];
-    if (r && r.kind === 'veh') { r.run(); const b = $('spawn'); if (e.key === 'Enter' && b && !b.disabled) b.click(); } else activate(cursor.get(id));
-  } else if (e.key === 'Backspace' || e.key === 'Escape' || e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+    if (r && r.kind === 'veh') {
+      r.run();
+      const b = $('spawn');
+      if (e.key === 'Enter' && b && !b.disabled) b.click();
+    } else activate(cursor.get(id));
+  } else if (e.key === 'Backspace' || e.key === 'Escape' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    back();
+  }
 });
-document.addEventListener('pointerdown', () => { lastInput = 'touch'; });
+document.addEventListener('pointerdown', () => {
+  lastInput = 'touch';
+});
 $('back').addEventListener('click', back);
 
 // ---------- polling ----------
-let timer = null, polling = false;
+// Idle: a look every 1.5 s (another phone may have changed something). Busy: a long poll that the server
+// answers as soon as the state changes, so progress and the result appear without a polling delay.
+let timer = null,
+  polling = false;
+function schedule() {
+  clearTimeout(timer);
+  if (!document.hidden) timer = setTimeout(poll, state && state.busy && reachable ? 0 : reachable ? 1500 : 3000);
+}
 async function poll() {
   if (polling) return;
   polling = true;
   clearTimeout(timer);
   try {
-    const r = await api('GET', `/api/state?since=${seq}`);
-    if (!r.ok || !r.body) throw new Error('state');
-    if (r.body.seq < seq) { seq = 0; logText = ''; }   // the menu was restarted
-    state = r.body; reachable = true;
-    if (state.log.length) {
-      logText += state.log.map((l) => l.t).join('\n') + '\n';
-      if (logText.length > 60000) logText = logText.slice(-40000);
-      seq = state.seq;
-    }
+    const long = state && state.busy && reachable ? `&rev=${state.rev}&wait=8000` : '';
+    const r = await api('GET', `/api/state?since=${seq}${long}`);
+    if (!r.ok || !applyState(r.body)) throw new Error('state');
     if (!vehicles.length && state.cards.some((c) => c.type === 'vspawn')) {
       const v = await api('GET', '/api/vehicles');
       if (v.ok && Array.isArray(v.body)) vehicles = v.body;
@@ -405,9 +764,11 @@ async function poll() {
   }
   polling = false;
   render();
-  if (!document.hidden) timer = setTimeout(poll, state && state.busy ? 350 : reachable ? 1500 : 3000);
+  schedule();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) poll();
+});
 
 // A service worker only registers on a secure origin (https or localhost). Over plain http on the
 // console's IP the page still works; it just cannot be cached for offline start.

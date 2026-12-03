@@ -28,7 +28,6 @@
 #define CMD_PROC_LIST  0xBDAA0001
 #define CMD_PROC_READ  0xBDAA0002
 #define CMD_PROC_WRITE 0xBDAA0003
-#define CMD_PROC_MAPS  0xBDAA0004
 #define CMD_SUCCESS    0x80000000
 
 #define WRITE_CHUNK 0x100
@@ -48,17 +47,30 @@ static int g_sock = -1;
 void rpc_close(void);
 
 static int recv_sock(int s, void *buf, int n) {
-    char *p = buf; int got = 0, r;
+    char *p = buf;
+    int got = 0, r;
     while (got < n) { r = (int)recv(s, p + got, n - got, 0); if (r <= 0) return -1; got += r; }
     return got;
 }
 /* an I/O failure on the command socket leaves the stream out of step: drop the connection */
-static int recv_all(void *buf, int n) { int r = g_sock < 0 ? -1 : recv_sock(g_sock, buf, n); if (r < 0) rpc_close(); return r; }
+static int recv_all(void *buf, int n) {
+    int r = g_sock < 0 ? -1 : recv_sock(g_sock, buf, n);
+    if (r < 0) rpc_close();
+    return r;
+}
 
 static int send_all(const void *buf, int n) {
-    const char *p = buf; int sent = 0, r;
+    const char *p = buf;
+    int sent = 0, r;
     if (g_sock < 0) return -1;
-    while (sent < n) { r = (int)send(g_sock, p + sent, n - sent, MSG_NOSIGNAL); if (r <= 0) { rpc_close(); return -1; } sent += r; }
+    while (sent < n) {
+        r = (int)send(g_sock, p + sent, n - sent, MSG_NOSIGNAL);
+        if (r <= 0) {
+            rpc_close();
+            return -1;
+        }
+        sent += r;
+    }
     return 0;
 }
 
@@ -96,27 +108,34 @@ int rpc_connect(const char *ip, int port, int timeout_ms, char *err, int errlen)
     rpc_close();
     g_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (g_sock < 0) { snprintf(err, errlen, "socket() failed"); return -1; }
-    struct sockaddr_in a; memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET; a.sin_port = htons((uint16_t)port);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, ip, &a.sin_addr) != 1) { snprintf(err, errlen, "bad IP: %s", ip); rpc_close(); return -1; }
 
     /* non-blocking connect with a timeout, so a wrong address does not hang the worker */
     int fl = fcntl(g_sock, F_GETFL, 0);
     fcntl(g_sock, F_SETFL, fl | O_NONBLOCK);
     connect(g_sock, (struct sockaddr *)&a, sizeof a);
-    fd_set wf; FD_ZERO(&wf); FD_SET(g_sock, &wf);
+    fd_set wf;
+    FD_ZERO(&wf);
+    FD_SET(g_sock, &wf);
     struct timeval tv = { timeout_ms / 1000, (timeout_ms % 1000) * 1000 };
     int r = select(g_sock + 1, NULL, &wf, NULL, &tv);
-    int soerr = 0; socklen_t sl = sizeof soerr;
+    int soerr = 0;
+    socklen_t sl = sizeof soerr;
     if (r > 0) getsockopt(g_sock, SOL_SOCKET, SO_ERROR, &soerr, &sl);
     if (r <= 0 || soerr) {
-        snprintf(err, errlen, "%s", r == 0 ? "timeout (is ps5debug loaded?)" : "connection refused (is ps5debug loaded?)");
-        rpc_close(); return -1;
+        snprintf(err, errlen, "%s (is ps5debug loaded?)", r == 0 ? "timeout" : "connection refused");
+        rpc_close();
+        return -1;
     }
     fcntl(g_sock, F_SETFL, fl);
 
     set_timeouts(g_sock, 15000);
-    int nd = 1; setsockopt(g_sock, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof nd);
+    int nd = 1;
+    setsockopt(g_sock, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof nd);
 #ifdef SO_NOSIGPIPE
     setsockopt(g_sock, SOL_SOCKET, SO_NOSIGPIPE, &nd, sizeof nd);
 #endif
@@ -140,7 +159,8 @@ int rpc_version(char *out, int outlen) {
 int rpc_branding(char *out, int outlen) {
     out[0] = 0;
     set_timeouts(g_sock, 1500);
-    uint32_t len = 0; char v[1024] = {0};
+    uint32_t len = 0;
+    char v[1024] = {0};
     int ok = send_cmd(CMD_BRANDING, NULL, 0) == 0 && recv_all(&len, 4) == 4 && len > 0 && len < sizeof v &&
              recv_all(v, (int)len) == (int)len;
     if (!ok) { rpc_close(); return -1; }
@@ -183,7 +203,9 @@ int rpc_read(uint32_t pid, uint64_t addr, void *out, uint32_t len) {
         if (send_cmd(CMD_PROC_READ, &r, sizeof r) != 0) return -1;
         if (read_status() != CMD_SUCCESS) return -1;
         if (recv_all(o, (int)n) != (int)n) return -1;
-        o += n; addr += n; len -= n;
+        o += n;
+        addr += n;
+        len -= n;
     }
     return 0;
 }
@@ -197,7 +219,9 @@ int rpc_write_raw(uint32_t pid, uint64_t addr, const void *data, uint32_t len) {
         if (read_status() != CMD_SUCCESS) return -1;
         if (send_all(d, (int)n) != 0) return -1;
         if (read_status() != CMD_SUCCESS) return -1;
-        d += n; addr += n; len -= n;
+        d += n;
+        addr += n;
+        len -= n;
     }
     return 0;
 }
@@ -210,19 +234,6 @@ int rpc_write_verified(uint32_t pid, uint64_t addr, const void *data, uint32_t l
     int ok = rpc_read(pid, addr, chk, len) == 0 && memcmp(chk, data, len) == 0;
     free(chk);
     return ok ? 0 : -2;
-}
-
-int rpc_maps(uint32_t pid, rpc_map **out, uint32_t *n) {
-    *out = NULL; *n = 0;
-    if (send_cmd(CMD_PROC_MAPS, &pid, 4) != 0) return -1;
-    if (read_status() != CMD_SUCCESS) return -1;
-    uint32_t c = 0;
-    if (recv_all(&c, 4) != 4 || c > 200000) return -1;
-    rpc_map *m = malloc(sizeof(rpc_map) * (c ? c : 1));
-    if (!m) return -1;
-    if (c && recv_all(m, (int)(sizeof(rpc_map) * c)) != (int)(sizeof(rpc_map) * c)) { free(m); return -1; }
-    *out = m; *n = c;
-    return 0;
 }
 
 /* ===== temporary execution breakpoint (to read an address out of a register) =====
@@ -244,29 +255,52 @@ int rpc_bp_catch(uint32_t pid, uint64_t addr, int match_reg, uint64_t match_val,
                  int timeout_ms, int maxhits, uint64_t *out, char *err, int errlen) {
     *out = 0; err[0] = 0;
     int ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    int one = 1; setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-    struct sockaddr_in la; memset(&la, 0, sizeof la);
-    la.sin_family = AF_INET; la.sin_port = htons(755); la.sin_addr.s_addr = INADDR_ANY;
-    if (ls < 0 || bind(ls, (struct sockaddr *)&la, sizeof la) || listen(ls, 1)) { snprintf(err, errlen, "cannot listen on port 755"); if (ls >= 0) close(ls); return -1; }
-    if (send_cmd(CMD_DEBUG_ATTACH, &pid, 4) != 0 || read_status() != CMD_SUCCESS) { snprintf(err, errlen, "debugger attach refused"); close(ls); return -1; }
-    fd_set fs; FD_ZERO(&fs); FD_SET(ls, &fs); struct timeval tv = { 10, 0 };
+    int one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in la;
+    memset(&la, 0, sizeof la);
+    la.sin_family = AF_INET;
+    la.sin_port = htons(755);
+    la.sin_addr.s_addr = INADDR_ANY;
+    if (ls < 0 || bind(ls, (struct sockaddr *)&la, sizeof la) || listen(ls, 1)) {
+        snprintf(err, errlen, "cannot listen on port 755");
+        if (ls >= 0) close(ls);
+        return -1;
+    }
+    if (send_cmd(CMD_DEBUG_ATTACH, &pid, 4) != 0 || read_status() != CMD_SUCCESS) {
+        snprintf(err, errlen, "debugger attach refused");
+        close(ls);
+        return -1;
+    }
+    fd_set fs;
+    FD_ZERO(&fs);
+    FD_SET(ls, &fs);
+    struct timeval tv = { 10, 0 };
     int ds = -1;
     if (select(ls + 1, &fs, NULL, NULL, &tv) == 1) ds = accept(ls, NULL, NULL);
     close(ls);
     int rc = -1;
     watch_req w = { 0, 1, 0, 0, addr };          /* execute, one byte */
     if (ds < 0) { snprintf(err, errlen, "no debugger connection on 755 (firewall?)"); goto detach; }
-    if (send_cmd(CMD_DEBUG_WATCHPT, &w, sizeof w) != 0 || read_status() != CMD_SUCCESS) { snprintf(err, errlen, "breakpoint refused"); goto off; }
+    if (send_cmd(CMD_DEBUG_WATCHPT, &w, sizeof w) != 0 || read_status() != CMD_SUCCESS) {
+        snprintf(err, errlen, "breakpoint refused");
+        goto off;
+    }
     unsigned char *pk = malloc(DBG_INT_SIZE);
     DWORD t_start = GetTickCount();
     snprintf(err, errlen, "no hit within %d s", timeout_ms / 1000);
     for (int h = 0; pk && h < maxhits; h++) {
         DWORD gone = GetTickCount() - t_start;
         DWORD left = (DWORD)timeout_ms > gone ? (DWORD)timeout_ms - gone : 0;
-        fd_set rf; FD_ZERO(&rf); FD_SET(ds, &rf); struct timeval rt = { (long)(left / 1000), (long)(left % 1000) * 1000 };
+        struct timeval rt = { (long)(left / 1000), (long)(left % 1000) * 1000 };
+        fd_set rf;
+        FD_ZERO(&rf);
+        FD_SET(ds, &rf);
         if (!left || select(ds + 1, &rf, NULL, NULL, &rt) != 1) break;           /* a real timeout */
         if (recv_sock(ds, pk, DBG_INT_SIZE) != DBG_INT_SIZE) break;
-        uint64_t mv, ov; memcpy(&mv, pk + 48 + match_reg * 8, 8); memcpy(&ov, pk + 48 + out_reg * 8, 8);
+        uint64_t mv, ov;
+        memcpy(&mv, pk + 48 + match_reg * 8, 8);
+        memcpy(&ov, pk + 48 + out_reg * 8, 8);
         uint32_t go = 0;
         int resumed = send_cmd(CMD_DEBUG_STOPGO, &go, 4) == 0 && read_status() == CMD_SUCCESS;
         if (mv == match_val) { *out = ov; rc = 0; err[0] = 0; }

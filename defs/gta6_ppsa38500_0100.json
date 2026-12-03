@@ -50,11 +50,9 @@
   {
    "id": "gta6_cash",
    "name": "Cash (wallet)",
-   "name_ar": "الكاش",
    "item": "96F2DE61",
    "default": 20000,
    "description": "Sets the wallet cash. The real value is an inventory item (0x96F2DE61, plain qword at instance+0x18); the stat, script copy and HUD only mirror it. The tool finds the instance with a short execution breakpoint, checks it, then writes. Persists through save/load. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
-   "description_ar": "يحط الكاش اللي تبيه. سعة المحفظة في اللعبة 20,000 (مثل المخزن)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -63,18 +61,14 @@
    "min": 0,
    "max": 20000,
    "step": 1,
-   "onionhen": [],
-   "hint_ar": "يحط الكاش اللي تكتبه (الحد 20,000).",
    "hint_en": "Sets your cash to the amount you type (max 20,000)."
   },
   {
    "id": "gta6_stash",
    "name": "Home stash",
-   "name_ar": "المخزن",
    "item": "A1768710",
    "default": 20000,
    "description": "Sets the home stash amount (inventory item 0xA1768710). The game only reads the stash on deposits, so the tool finds it as the single sibling instance next to the cash one (same vtable, category and variant, within ±1MB), then checks its persistent id at +0x28 before every read/write. Use Money > Cash Update Hud (Experimental) separately to test a HUD refresh.",
-   "description_ar": "يحط مبلغ المخزن اللي في البيت. سعة المخزن في اللعبة 20,000: لو وصل لها ينقفل الإيداع (يظل السحب شغّال)، فالحد هنا 20,000. جرّب خيار تحديث الكاش التجريبي بعد تغيير المبلغ.",
    "type": "invitem",
    "category": "Money",
    "hook": "56C23AC",
@@ -83,37 +77,27 @@
    "min": 0,
    "max": 20000,
    "step": 1,
-   "onionhen": [],
    "sibling_of": "gta6_cash",
-   "hint_ar": "يحط فلوس المخزن اللي في البيت (الحد 20,000).",
    "hint_en": "Sets the money in your home stash (max 20,000)."
   },
   {
    "id": "gta6_cash_redraw",
    "name": "Cash Update Hud (Experimental)",
-   "name_ar": "تحديث الكاش التجريبي",
    "type": "ncall",
    "category": "Money",
    "description": "Run updates the live cash listener bindings through the normal property setter and reports accepted balances. Event only repeats the previous notification experiment. Visible HUD redraw still needs console testing.",
-   "description_ar": "تشغيل يحدّث ارتباطات الرصيد الحالية ويعرض المبالغ المقبولة. الإشعار فقط يكرر التجربة السابقة. تحديث الشاشة يحتاج إلى اختبار على الجهاز.",
    "hint_en": "Set Cash (wallet) or Home stash first, then run this while unpaused and check the in-game balance.",
-   "hint_ar": "غيّر الكاش أو المخزن أولًا، ثم اضغط هنا واللعبة شغالة وراقب رصيد الشاشة.",
-   "options": [{ "name": "Run", "name_ar": "تشغيل", "steps": [{ "special": "cash_bindings" }] }, { "name": "Event only", "name_ar": "الإشعار فقط", "steps": [{ "special": "cash_redraw" }] }],
-   "onionhen": []
+   "options": [{ "name": "Run", "steps": [{ "special": "cash_bindings" }] }, { "name": "Event only", "steps": [{ "special": "cash_redraw" }] }]
   },
   {
    "id": "gta6_clock_speed",
    "name": "Clock speed",
-   "name_ar": "سرعة الوقت",
    "type": "list",
-   "ui": "buttons",
    "category": "World",
    "description": "Milliseconds per game minute at 0xB3B2690 (written by SET_MILLISECONDS_PER_GAME_MINUTE 0x6F16370). Default 5000 = one game hour per 5 real minutes. Data write only.",
-   "description_ar": "يغيّر سرعة مرور الوقت في اللعبة. الأصلي: ساعة اللعبة = 5 دقايق حقيقية.",
    "options": [
     {
      "name": "1 game min = 1 real min",
-     "name_ar": "بطيء جدًا (الدقيقة = دقيقة حقيقية)",
      "memory": [
       {
        "offset": "AFB2690",
@@ -125,7 +109,6 @@
     },
     {
      "name": "Slow (x0.5)",
-     "name_ar": "بطيء (نص السرعة)",
      "memory": [
       {
        "offset": "AFB2690",
@@ -136,7 +119,6 @@
     },
     {
      "name": "Normal (default)",
-     "name_ar": "عادي (الأصلي)",
      "memory": [
       {
        "offset": "AFB2690",
@@ -147,7 +129,6 @@
     },
     {
      "name": "Fast (x2)",
-     "name_ar": "سريع (ضعف)",
      "memory": [
       {
        "offset": "AFB2690",
@@ -158,7 +139,6 @@
     },
     {
      "name": "Very fast (x10)",
-     "name_ar": "سريع جدًا (×10)",
      "memory": [
       {
        "offset": "AFB2690",
@@ -168,18 +148,14 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "سرعة مرور الوقت في اللعبة.",
    "hint_en": "How fast in-game time passes."
   },
   {
    "id": "gta6_clock_pause",
    "name": "Freeze time",
-   "name_ar": "تثبيت الوقت",
    "type": "checkbox",
    "category": "World",
    "description": "Clock pause flag byte at 0xC754BA0 (PAUSE_CLOCK 0x6F14210 sets it; the clock updater 0x286FD72 checks it). Data write only.",
-   "description_ar": "يوقف الساعة على الوقت الحالي، وتقدر ترجّعها تمشي.",
    "memory": [
     {
      "offset": "C354BA0",
@@ -187,20 +163,15 @@
      "off": "00"
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يوقف الساعة على الوقت الحالي.",
    "hint_en": "Freezes the clock at the current time."
   },
   {
    "id": "gta6_time_set",
    "read": "clock",
    "name": "Set time",
-   "name_ar": "ضبط الوقت",
    "type": "ncall",
-   "ui": "buttons",
    "category": "World",
    "description": "SET_CLOCK_TIME (0x6F14F50) called from a game thread through the native hook.",
-   "description_ar": "يحط الساعة على الوقت اللي تختاره.",
    "input": {
     "option": "Set",
     "kind": "time",
@@ -212,7 +183,6 @@
    "options": [
     {
      "name": "Set",
-     "name_ar": "تطبيق",
      "hidden": true,
      "steps": [
       {
@@ -227,7 +197,6 @@
     },
     {
      "name": "Morning 08:00",
-     "name_ar": "صباح 08:00",
      "steps": [
       {
        "native": "6B14F50",
@@ -241,7 +210,6 @@
     },
     {
      "name": "Noon 12:00",
-     "name_ar": "ظهر 12:00",
      "steps": [
       {
        "native": "6B14F50",
@@ -255,7 +223,6 @@
     },
     {
      "name": "Evening 19:00",
-     "name_ar": "مغرب 19:00",
      "steps": [
       {
        "native": "6B14F50",
@@ -269,7 +236,6 @@
     },
     {
      "name": "Midnight 00:00",
-     "name_ar": "نص الليل 00:00",
      "steps": [
       {
        "native": "6B14F50",
@@ -282,23 +248,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يحط الساعة على الوقت اللي تختاره (اكتبه مثل 08:30).",
    "hint_en": "Sets the clock to the time you choose (type it like 08:30)."
   },
   {
    "id": "gta6_heal",
    "name": "Health",
-   "name_ar": "الصحة",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Player",
    "description": "PLAYER_PED_ID → GET_ENTITY_MAX_HEALTH → SET_ENTITY_HEALTH(max).",
-   "description_ar": "يرجّع صحة اللاعب كاملة.",
    "options": [
     {
      "name": "Full health",
-     "name_ar": "صحة كاملة",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -328,24 +288,18 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يرجّع الصحة كاملة.",
    "hint_en": "Restores full health."
   },
   {
    "id": "gta6_invincible",
    "read": "stamina",
    "name": "Invincible + stamina",
-   "name_ar": "الخلود والتحمّل",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Player",
    "description": "On: SET_ENTITY_INVINCIBLE on the player ped (SET_PLAYER_INVINCIBLE dropped: with it the police aimed but did not shoot; it also did not stop damage), then stamina: one anti-cheat encoded modifier record of the stamina component gets base/cap 5000 (the game recomputes max ~5000 itself), then SET_PED_STAMINA_FULL_FRACTION(1.0). Off: invincibility off and the record restored. A reload rebuilds the records, so press On again after loading.",
-   "description_ar": "ما تموت، والتحمّل ما يخلص (حده الأقصى يصير حوالي 5000 بدل 40–60). بعد تحميل الحفظ اضغط تشغيل مرة ثانية.",
    "options": [
     {
      "name": "On",
-     "name_ar": "تشغيل",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -374,7 +328,6 @@
     },
     {
      "name": "Off",
-     "name_ar": "إيقاف",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -394,23 +347,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "ما تموت، والتحمّل ما يخلص. شغّله مرة ثانية بعد تحميل الحفظ.",
    "hint_en": "You can't die and stamina never runs out. Turn it on again after loading a save."
   },
   {
    "id": "gta6_noshoot",
    "name": "Enemies hold fire",
-   "name_ar": "ما يطلقون عليك",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Player",
    "description": "SET_PLAYER_INVINCIBLE(ped, bool): the game's AI then aims at the player but does not shoot (helicopters still do). It does not stop damage by itself; use Invincible for that. Found 2026-11-27.",
-   "description_ar": "الشرطة والأعداء يصوّبون عليك بس ما يطلقون (الطيارات للحين تطلق). مستقل عن الخلود.",
    "options": [
     {
      "name": "On",
-     "name_ar": "تشغيل",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -428,7 +375,6 @@
     },
     {
      "name": "Off",
-     "name_ar": "إيقاف",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -445,23 +391,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "الأعداء يصوّبون عليك بس ما يطلقون (الطيارات تطلق).",
    "hint_en": "Enemies aim at you but don't shoot (helicopters still do)."
   },
   {
    "id": "gta6_stamina",
    "name": "Stamina",
-   "name_ar": "التحمّل",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Player",
    "description": "SET_PED_STAMINA_FULL_FRACTION(ped, float 0..1) 0x7041890 (XeMo DB: confirmed; code read: stamina = fraction x max via 0x325D930, one shot).",
-   "description_ar": "يعبّي التحمّل للآخر (مرة وحدة، وبعدها ينقص عادي).",
    "options": [
     {
      "name": "Fill",
-     "name_ar": "عبّه",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -478,42 +418,27 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يعبّي التحمّل مرة وحدة.",
    "hint_en": "Refills stamina once."
   },
   {
    "id": "gta6_wanted",
    "name": "Wanted level",
-   "name_ar": "المطلوبية",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Player",
    "description": "SET_PLAYER_WANTED_LEVEL(ped, level) (0x6FB9F60 → XeMo SetPlayerWanted 0x57ACD60).",
-   "description_ar": "يحط عدد النجوم (0 = تمسح المطلوبية).",
    "options": [
     {
      "name": "0",
-     "name_ar": "بدون",
      "steps": [
       {
-       "native": "6C7C1D0",
-       "nret": 2,
-       "save": "ped"
-      },
-      {
-       "native": "6BB9F60",
-       "args": [
-        "$ped",
-        "0"
-       ]
+       "special": "wanted_clear"
       }
      ],
-     "name_en": "None"
+     "name_en": "None",
+     "note": "Clears the stars and the search and recognition records in one script-thread call (src/wanted.c). A plain SET_PLAYER_WANTED_LEVEL(0) left the records, so being seen again brought the pursuit back."
     },
     {
      "name": "1",
-     "name_ar": "★",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -532,7 +457,6 @@
     },
     {
      "name": "2",
-     "name_ar": "★★",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -551,7 +475,6 @@
     },
     {
      "name": "3",
-     "name_ar": "★★★",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -570,7 +493,6 @@
     },
     {
      "name": "4",
-     "name_ar": "★★★★",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -589,7 +511,6 @@
     },
     {
      "name": "5",
-     "name_ar": "★★★★★",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -605,25 +526,28 @@
       }
      ],
      "name_en": "★★★★★"
+    },
+    {
+     "name": "★★★★★★",
+     "steps": [
+      {
+       "special": "wanted_six"
+      }
+     ],
+     "note": "Raises the active star limit to the sixth threshold, then sets six stars (src/wanted.c)."
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يحط عدد النجوم (بدون = يمسح المطلوبية).",
    "hint_en": "Sets your wanted stars (None clears it)."
   },
   {
    "id": "gta6_fixveh",
    "name": "Fix vehicle",
-   "name_ar": "إصلاح السيارة",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Vehicle",
    "description": "GET_VEHICLE_PED_IS_IN(ped) → SET_VEHICLE_FIXED (0x7195430 → XeMo VehicleFix 0x84FEF80). Does nothing on foot.",
-   "description_ar": "يصلّح السيارة اللي أنت راكبها.",
    "options": [
     {
      "name": "Fix",
-     "name_ar": "صلّحها",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -649,23 +573,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يصلّح السيارة اللي أنت راكبها.",
    "hint_en": "Repairs the vehicle you are in."
   },
   {
    "id": "gta6_veh_invincible",
    "name": "Vehicle invincible",
-   "name_ar": "خلود السيارة",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Vehicle",
    "description": "GET_VEHICLE_PED_IS_IN(ped, 0) 0x6EEEB50 -> SET_ENTITY_INVINCIBLE(vehicle, bool) 0x6F63A70 (XeMo DB: confirmed; code read: entity 2 slots + bool). Does nothing on foot.",
-   "description_ar": "السيارة اللي أنت فيها ما تتكسّر. لازم تكون داخلها.",
    "options": [
     {
      "name": "On",
-     "name_ar": "تشغيل",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -693,7 +611,6 @@
     },
     {
      "name": "Off",
-     "name_ar": "إيقاف",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -720,23 +637,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "السيارة اللي أنت فيها ما تتكسّر.",
    "hint_en": "The vehicle you are in can't be damaged."
   },
   {
    "id": "gta6_veh_engine",
    "name": "Engine",
-   "name_ar": "المحرّك",
    "type": "ncall",
-   "ui": "buttons",
    "category": "Vehicle",
    "description": "GET_VEHICLE_PED_IS_IN -> SET_VEHICLE_ENGINE_ON(vehicle, on, instantly, 0) 0x719ABF0 (XeMo DB: confirmed; code read: vehicle 2 slots + 3 ints). Does nothing on foot.",
-   "description_ar": "يشغّل أو يطفّي محرّك السيارة اللي أنت فيها.",
    "options": [
     {
      "name": "On",
-     "name_ar": "تشغيل",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -766,7 +677,6 @@
     },
     {
      "name": "Off",
-     "name_ar": "إطفاء",
      "steps": [
       {
        "native": "6C7C1D0",
@@ -795,23 +705,17 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يشغّل أو يطفّي محرّك سيارتك.",
    "hint_en": "Turns your vehicle's engine on or off."
   },
   {
    "id": "gta6_weather_set",
    "name": "Weather",
-   "name_ar": "الطقس",
    "type": "ncall",
-   "ui": "buttons",
    "category": "World",
    "description": "SET_WEATHER 01F6A4A5A6E8B0E5 (handler 0x6FC52E0) on the script thread: (hash, 1, 1, 0, 0.0, 0, 0) = immediate (prev = current = next). The game maps the base type to the current season's variant through the alias table [0xDB96A58]. Weather list: [0xDB96A38] (168 types, 0x38 each; the first 16 are the base types, names matched by joaat). Native name/args: XeMo's GTA VI native DB (github.com/OnlyMoisties/gta6-native-db), checked against the game code.",
-   "description_ar": "يغيّر الطقس على طول للنوع اللي تختاره. اللعبة تختار نسخة الموسم الحالي منه.",
    "options": [
     {
      "name": "Sunny",
-     "name_ar": "مشمس",
      "steps": [
       {
        "native": "6BC52E0",
@@ -830,7 +734,6 @@
     },
     {
      "name": "Clouds",
-     "name_ar": "غيوم",
      "steps": [
       {
        "native": "6BC52E0",
@@ -849,7 +752,6 @@
     },
     {
      "name": "Overcast",
-     "name_ar": "غائم",
      "steps": [
       {
        "native": "6BC52E0",
@@ -868,7 +770,6 @@
     },
     {
      "name": "Overcast dark",
-     "name_ar": "غائم داكن",
      "steps": [
       {
        "native": "6BC52E0",
@@ -887,7 +788,6 @@
     },
     {
      "name": "Misty",
-     "name_ar": "ضباب خفيف",
      "steps": [
       {
        "native": "6BC52E0",
@@ -906,7 +806,6 @@
     },
     {
      "name": "Fog",
-     "name_ar": "ضباب",
      "steps": [
       {
        "native": "6BC52E0",
@@ -925,7 +824,6 @@
     },
     {
      "name": "Drizzle",
-     "name_ar": "رذاذ",
      "steps": [
       {
        "native": "6BC52E0",
@@ -944,7 +842,6 @@
     },
     {
      "name": "Shower",
-     "name_ar": "زخات",
      "steps": [
       {
        "native": "6BC52E0",
@@ -963,7 +860,6 @@
     },
     {
      "name": "Rain",
-     "name_ar": "مطر",
      "steps": [
       {
        "native": "6BC52E0",
@@ -982,7 +878,6 @@
     },
     {
      "name": "Thunder",
-     "name_ar": "رعد",
      "steps": [
       {
        "native": "6BC52E0",
@@ -1001,7 +896,6 @@
     },
     {
      "name": "Thunderstorm",
-     "name_ar": "عاصفة رعدية",
      "steps": [
       {
        "native": "6BC52E0",
@@ -1020,7 +914,6 @@
     },
     {
      "name": "Hurricane",
-     "name_ar": "إعصار",
      "steps": [
       {
        "native": "6BC52E0",
@@ -1039,7 +932,6 @@
     },
     {
      "name": "Sandstorm",
-     "name_ar": "عاصفة رملية",
      "steps": [
       {
        "native": "6BC52E0",
@@ -1057,9 +949,45 @@
      ]
     }
    ],
-   "onionhen": [],
-   "hint_ar": "يغيّر الطقس فورًا: مشمس، مطر، رعد، إعصار...",
    "hint_en": "Sets the weather immediately: sunny, rain, thunder, hurricane..."
+  },
+  {
+   "id": "gta6_ped_nearby",
+   "name": "Become a nearby ped",
+   "type": "ncall",
+   "read": "action",
+   "category": "Player",
+   "description": "Switch to a live nearby ped. Checks this eboot's helper signatures, pool generation, character components and vehicle state. Builds a real 16-byte entity reference, runs CHANGE_PLAYER_PED on the script thread with flags 0 0 0, then checks the actual player pointer. Does not call CREATE_PED.",
+   "hint_en": "Save first, unpause and stand on foot near a person (within 30 m). Tries the nearest 8 candidates; incompatible peds are skipped. Check the result and Log.",
+   "options": [
+    {
+     "name": "Run",
+     "steps": [
+      {
+       "special": "ped_nearby"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gta6_ped_restore",
+   "name": "Return to original character",
+   "type": "ncall",
+   "read": "action",
+   "category": "Player",
+   "description": "Switches back to the original ped saved by this payload session, only while the same pool handle and pointer still identify it. Not a save-game restore or crash recovery.",
+   "hint_en": "Unpause and leave vehicles first. Returns to the character remembered before your first switch. Requires the original ped to still exist and the same payload session to be running.",
+   "options": [
+    {
+     "name": "Return",
+     "steps": [
+      {
+       "special": "ped_restore"
+      }
+     ]
+    }
+   ]
   }
  ],
  "cash_refresh": {

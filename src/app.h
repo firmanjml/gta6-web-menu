@@ -20,9 +20,11 @@ char *app_vehicles_json(void);
 
 /* waits (up to ms) for the running job to finish, so the process never exits in the middle of a device write */
 void  app_wait_idle(int ms);
+/* waits (up to ms) until the state's "rev" is no longer rev: the long poll of a page watching a running job */
+void  app_wait_rev(unsigned rev, int ms);
 
-/* embedded files (src/assets.S) */
-typedef struct { const char *path, *type; const unsigned char *data; unsigned long len; } Asset;
+/* embedded files (src/assets.S): the page and its assets, by URL path; NULL when there is no such file */
+typedef struct { const char *path, *type; const unsigned char *data, *end; } Asset;
 const Asset *app_asset(const char *path);
 
 #endif

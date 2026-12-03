@@ -12,7 +12,7 @@
  *             flags bit 1: skip this call when a0 is 0
  *   ret[0]  = result of the last call that ran, ret[1] = number of calls that ran
  *
- * Built by tools/stub/build.sh into src/stub_batch.h. Position independent, general registers only, and
+ * Built by tools/stub/build.sh into src/stubs/batch.h. Position independent, general registers only, and
  * it never reads data from its own code (game code is execute-only).
  */
 typedef unsigned long long u64;

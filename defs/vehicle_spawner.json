@@ -10,12 +10,10 @@
   {
    "id": "gta6_vehicle_spawn",
    "name": "Vehicle spawner",
-   "name_ar": "استدعاء سيارة",
    "type": "vspawn",
    "category": "Vehicle",
    "description": "Requests the model (Basic Menu StreamRequest 0x1D08520), waits until StreamReadyA 0xA93730 and StreamReadyB 0xA85DF0 pass, calls the game's cheat spawn SpawnVehicle 0x5778380 with the 64-bit model hash, then StreamRelease 0xAB9DA0 (on success and on timeout). The calls go through the existing pad-read mailbox and a 55-byte call stub at 0x936BD60 (free padding between the script cave 0x936BD00 and the mailbox cave 0x936BE00), because the mailbox itself can only call script-native handlers.",
    "hint_en": "Pick a vehicle and press Spawn. It appears next to you. Works in story mode, on foot or in a vehicle.",
-   "hint_ar": "اختر سيارة واضغط استدعاء، وتطلع جنبك. في القصة بس.",
    "thunk": "8F6BD60",
    "spawn": "5378380",
    "request": "1908520",
@@ -53,7 +51,6 @@
     "veh_physics": "DFB600", "veh_physics_sync": "3761070", "vt_set_matrix": "178",
     "distance": 6, "lift": 0.5
    },
-   "onionhen": [],
    "vehicles": [
    {"model":"buffalo","hash":"4A107770FE63D53A","display":"'07 Bravado Buffalo"},
    {"model":"buffalo6","hash":"006FB8715D528CAE","display":"'19 Bravado Buffalo"},

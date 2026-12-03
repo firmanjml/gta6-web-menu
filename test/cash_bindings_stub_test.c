@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
-#include "../src/stub_cash_bindings.h"
+#include "../src/stubs/cash_bindings.h"
 typedef struct { uint64_t *args, *ret; } Ctx;
 typedef struct Node Node;
 typedef struct { uint32_t capacity, count; Node *items; } Vec;
@@ -19,7 +19,8 @@ static void lock_(uint64_t p) { assert(p==(uintptr_t)image+0xe6b6f10 && !depth);
 static void unlock_(uint64_t p) { assert(p==(uintptr_t)image+0xe6b6f10 && depth==1); depth--; }
 static int no_inventory;
 static void balances(Ctx *c) {
-    assert(depth==1); queued++;
+    assert(depth==1);
+    queued++;
     c->ret[0]=!no_inventory;
     for (int i=1;i<=4;i++) c->ret[i]=100+i;
 }
@@ -27,47 +28,94 @@ __attribute__((noinline,optimize("O0")))
 static void dispatch(uint64_t m, uint64_t key, uint32_t scope, uint64_t *ctx, void *callback) {
     assert(((uintptr_t)__builtin_frame_address(0)&15)==0 && depth==1);
     assert(m==(uintptr_t)manager && key>=0x12340000 && key<=0x12340003);
-    unsigned i=key-0x12340000; assert(scope==17+i);
+    unsigned i=key-0x12340000;
+    assert(scope==17+i);
     assert(ctx[0]==m && ctx[1]==101+i && ctx[2]==1);
-    assert(callback==image+0x6ed0690); calls++;
+    assert(callback==image+0x6ed0690);
+    calls++;
     if (accept & (1u<<i)) *(unsigned char *)(uintptr_t)ctx[3]=1;
 }
 static void bind_(uint64_t off, void *fn) {
     unsigned char b[12]={0x48,0xb8,0,0,0,0,0,0,0,0,0xff,0xe0};
-    uint64_t p=(uintptr_t)fn; memcpy(b+2,&p,8); memcpy(image+off,b,12);
+    uint64_t p=(uintptr_t)fn;
+    memcpy(b+2,&p,8);
+    memcpy(image+off,b,12);
 }
 static void setup(void) {
-    memset(manager,0,sizeof manager); memset(owner,0,sizeof owner);
-    memset(root,0,sizeof root); memset(leaf,0,sizeof leaf);
-    calls=queued=locks=depth=no_inventory=0; accept=15;
+    memset(manager,0,sizeof manager);
+    memset(owner,0,sizeof owner);
+    memset(root,0,sizeof root);
+    memset(leaf,0,sizeof leaf);
+    calls=queued=locks=depth=no_inventory=0;
+    accept=15;
     image[0xc354f30]=image[0xc354d30]=1;
-    put64(image+0xdcecd10,(uintptr_t)manager); put64(owner,(uintptr_t)image+0xa1d94d0);
+    put64(image+0xdcecd10,(uintptr_t)manager);
+    put64(owner,(uintptr_t)image+0xa1d94d0);
     for (int i=0;i<4;i++) { put64(owner+0xc8+i*16,0x12340000+i); put32(owner+0xd0+i*16,17+i); }
     *(Vec *)(manager+0xe90)=(Vec){2,2,root};
     root[0].children=(Vec){2,2,leaf};
     leaf[0].key=leaf[0].owner=(uintptr_t)owner;
     leaf[0].callback=(uintptr_t)image+0x6ee5ca0;
     /* An unrelated listener and branch must never be invoked. */
-    root[1].callback=0x123; root[1].owner=1;
+    root[1].callback=0x123;
+    root[1].owner=1;
 }
 int main(void) {
-    image=mmap(NULL,0xe6b8000,PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0); assert(image!=MAP_FAILED);
-    bind_(0x1050,lock_); bind_(0x1000,unlock_); bind_(0x1a4eff0,dispatch);
+    image=mmap(NULL,0xe6b8000,PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(image!=MAP_FAILED);
+    bind_(0x1050,lock_);
+    bind_(0x1000,unlock_);
+    bind_(0x1a4eff0,dispatch);
     assert(sizeof cash_bindings_code<=1024);
     memcpy(image+0x8f69400,cash_bindings_code,sizeof cash_bindings_code);
     void (*stub)(Ctx *)=(void *)(image+0x8f69400);
-    uint64_t args[7]={0,0,0,0,0,(uintptr_t)image,(uintptr_t)balances}, r[8]={0}; Ctx c={args,r};
-    setup(); stub(&c); assert(r[0]==1 && r[5]==1 && r[6]==15 && r[7]==1 && calls==4 && queued==1 && locks==1 && !depth);
-    setup(); accept=5; stub(&c); assert(r[5]==1 && r[6]==5 && calls==4 && !depth);
-    setup(); image[0xc354f30]=0; stub(&c); assert(r[5]==2 && !r[6] && !calls && !image[0xc354f30] && !depth);
-    setup(); image[0xc354d30]=0; stub(&c); assert(r[5]==3 && !calls && !image[0xc354d30] && !depth);
-    setup(); put64(image+0xdcecd10,0); stub(&c); assert(r[5]==4 && !r[0] && !queued && !calls && !depth);
-    setup(); no_inventory=1; stub(&c); assert(!r[0] && !calls && !depth);
-    setup(); *(Vec *)(manager+0xe90)=(Vec){0}; stub(&c); assert(r[5]==5 && !calls && !depth);
-    setup(); put64(owner,0); stub(&c); assert(r[5]==5 && !calls && !depth);
-    setup(); root[0].children=(Vec){1,1,root}; stub(&c); assert(r[5]==6 && !calls && !depth);
-    setup(); root[0].children=(Vec){257,257,leaf}; stub(&c); assert(r[5]==6 && !calls && !depth);
-    setup(); root[0].children=(Vec){1,1,NULL}; stub(&c); assert(r[5]==6 && !calls && !depth);
-    printf("cash bindings stub (%zu bytes): scoped live bindings, partial rejection, lock, gates, bounded tree: PASS\n",sizeof cash_bindings_code);
-    munmap(image,0xe6b8000); return 0;
+    uint64_t args[7]={0,0,0,0,0,(uintptr_t)image,(uintptr_t)balances}, r[8]={0};
+    Ctx c={args,r};
+    setup();
+    stub(&c);
+    assert(r[0]==1 && r[5]==1 && r[6]==15 && r[7]==1 && calls==4 && queued==1 && locks==1 && !depth);
+    setup();
+    accept=5;
+    stub(&c);
+    assert(r[5]==1 && r[6]==5 && calls==4 && !depth);
+    setup();
+    image[0xc354f30]=0;
+    stub(&c);
+    assert(r[5]==2 && !r[6] && !calls && !image[0xc354f30] && !depth);
+    setup();
+    image[0xc354d30]=0;
+    stub(&c);
+    assert(r[5]==3 && !calls && !image[0xc354d30] && !depth);
+    setup();
+    put64(image+0xdcecd10,0);
+    stub(&c);
+    assert(r[5]==4 && !r[0] && !queued && !calls && !depth);
+    setup();
+    no_inventory=1;
+    stub(&c);
+    assert(!r[0] && !calls && !depth);
+    setup();
+    *(Vec *)(manager+0xe90)=(Vec){0};
+    stub(&c);
+    assert(r[5]==5 && !calls && !depth);
+    setup();
+    put64(owner,0);
+    stub(&c);
+    assert(r[5]==5 && !calls && !depth);
+    setup();
+    root[0].children=(Vec){1,1,root};
+    stub(&c);
+    assert(r[5]==6 && !calls && !depth);
+    setup();
+    root[0].children=(Vec){257,257,leaf};
+    stub(&c);
+    assert(r[5]==6 && !calls && !depth);
+    setup();
+    root[0].children=(Vec){1,1,NULL};
+    stub(&c);
+    assert(r[5]==6 && !calls && !depth);
+    printf("cash bindings stub (%zu bytes): scoped live bindings, partial rejection, lock, gates, bounded tree: "
+            "PASS\n",sizeof cash_bindings_code);
+    munmap(image,0xe6b8000);
+    return 0;
 }

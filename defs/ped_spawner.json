@@ -15,7 +15,6 @@
    "description": "Load a selected model, queue a new ped using the recovered creation descriptor, wait for its entity callback, then validate and switch the current player.",
    "hint_en": "Pick a person or animal, then Spawn & become. Use on foot. Some models cannot support the player swap.",
    "timeout_ms": 6000,
-   "onionhen": [],
    "peds": [
    {"model":"player_story000_01","hash":"FBF1DAE41545B75D","display":"Jason","group":"Player"},
    {"model":"player_story000_00","hash":"6B13B6B43F959856","display":"Lucia","group":"Player"},

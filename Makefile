@@ -4,8 +4,11 @@
 #   make test    -> builds linux + the call-stub test, runs every test (needs Node.js 20+)
 #   make send PS5_HOST=192.168.1.20             (sends the payload to the console's ELF loader, port 9021)
 
-SRC    := src/main.c src/http.c src/app.c src/mods.c src/json.c src/ps5rpc.c src/assets.S
-HDR    := $(wildcard src/*.h)
+# the mod engine (also linked into the native tests), then the program around it
+ENGINE := src/mods.c src/nativecall.c src/game.c src/stamina.c src/vehicle.c src/ped.c src/wanted.c src/weapon.c \
+          src/money.c src/json.c src/ps5rpc.c
+SRC    := src/main.c src/http.c src/app.c $(ENGINE) src/assets.S
+HDR    := $(wildcard src/*.h) $(wildcard src/stubs/*.h)
 ASSETS := $(wildcard web/*) $(wildcard defs/*.json)
 CFLAGS ?= -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers
 PS5_HOST ?= ps5
@@ -26,47 +29,22 @@ dist/gta6-web-menu.elf: $(SRC) $(HDR) $(ASSETS)
 	$(PS5_PAYLOAD_SDK)/bin/prospero-clang $(CFLAGS) -I. -o $@ $(SRC)
 	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
 
-dist/thunk_test: test/thunk_test.c src/mods.c src/json.c src/ps5rpc.c $(HDR)
-	@mkdir -p dist
-	$(CC) -O2 -Wall -Wno-format-truncation -o $@ test/thunk_test.c src/mods.c src/json.c src/ps5rpc.c
+# native tests. Two link the engine; cash_refresh_test replaces the ps5debug client with its own memory.
+ENGINE_TESTS := thunk_test ped_stub_test cash_refresh_test
+STUB_TESTS   := cash_bindings_stub_test ped_create_stub_test wanted_clear_stub_test weapon_give_stub_test wanted_six_stub_test
+TESTS        := $(ENGINE_TESTS) $(STUB_TESTS)
+dist/cash_refresh_test: LDFLAGS += -Wl,--wrap=rpc_connected,--wrap=rpc_read,--wrap=rpc_write_raw,--wrap=rpc_write_verified,--wrap=rpc_bp_catch
 
-dist/cash_refresh_test: test/cash_refresh_test.c src/mods.c src/json.c src/ps5rpc.c $(HDR)
+$(ENGINE_TESTS:%=dist/%): dist/%: test/%.c $(ENGINE) $(HDR)
 	@mkdir -p dist
-	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ test/cash_refresh_test.c src/mods.c src/json.c src/ps5rpc.c -Wl,--wrap=rpc_connected,--wrap=rpc_read,--wrap=rpc_write_raw,--wrap=rpc_write_verified,--wrap=rpc_bp_catch
+	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ $< $(ENGINE) $(LDFLAGS)
 
-dist/ped_stub_test: test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c $(HDR)
+$(STUB_TESTS:%=dist/%): dist/%: test/%.c $(HDR)
 	@mkdir -p dist
-	$(CC) $(CFLAGS) -Wno-format-truncation -o $@ test/ped_stub_test.c src/mods.c src/json.c src/ps5rpc.c
+	$(CC) $(CFLAGS) -o $@ $<
 
-dist/cash_bindings_stub_test: test/cash_bindings_stub_test.c src/stub_cash_bindings.h
-	@mkdir -p dist
-	$(CC) $(CFLAGS) -o $@ test/cash_bindings_stub_test.c
-
-dist/ped_create_stub_test: test/ped_create_stub_test.c src/stub_ped_create.h src/ped_create.h
-	@mkdir -p dist
-	$(CC) $(CFLAGS) -o $@ test/ped_create_stub_test.c
-
-dist/wanted_clear_stub_test: test/wanted_clear_stub_test.c src/stub_wanted_clear.h src/wanted_clear.h
-	@mkdir -p dist
-	$(CC) $(CFLAGS) -o $@ test/wanted_clear_stub_test.c
-
-dist/weapon_give_stub_test: test/weapon_give_stub_test.c src/stub_weapon_give.h src/weapon_give.h
-	@mkdir -p dist
-	$(CC) $(CFLAGS) -o $@ test/weapon_give_stub_test.c
-
-dist/wanted_six_stub_test: test/wanted_six_stub_test.c src/stub_wanted_six.h src/wanted_six.h
-	@mkdir -p dist
-	$(CC) $(CFLAGS) -o $@ test/wanted_six_stub_test.c
-
-test: dist/gta6-web-menu dist/thunk_test dist/cash_refresh_test dist/ped_stub_test dist/cash_bindings_stub_test dist/ped_create_stub_test dist/wanted_clear_stub_test dist/weapon_give_stub_test dist/wanted_six_stub_test
-	./dist/thunk_test
-	./dist/cash_refresh_test
-	./dist/cash_bindings_stub_test
-	./dist/ped_stub_test
-	./dist/ped_create_stub_test
-	./dist/wanted_clear_stub_test
-	./dist/weapon_give_stub_test
-	./dist/wanted_six_stub_test
+test: dist/gta6-web-menu $(TESTS:%=dist/%)
+	@set -e; for t in $(TESTS); do ./dist/$$t; done
 	node --test test/*.test.js
 
 send: dist/gta6-web-menu.elf
