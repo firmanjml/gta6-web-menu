@@ -14,9 +14,10 @@ Screenshots from a phone connected to a PS5 on firmware 10.60.
 | Console | Jailbroken PS5 with an ELF loader (port 9021) and **ps5debug** loaded first. Written for [ps5debug-NG](https://github.com/Pharaoh2k/ps5debug-NG) |
 | Phone | Any current browser on the same network |
 
-> **Status: v0.3.1.** Reported working on a PS5 (firmware 10.60, ps5debug-NG 1.3.2): connecting, the vehicle
-> spawner, six stars, wanted level None, ped spawn and weapons. The other options were checked against a
-> simulated console only (see [What was tested](#what-was-tested)). Save first.
+> **Status: v0.4.0.** Faster actions and a restructured engine; **not yet tested on a console.** v0.3.1 was reported
+> working on a PS5 (firmware 10.60, ps5debug-NG 1.3.2): connecting, the vehicle spawner, six stars, wanted level
+> None, ped spawn and weapons. The other options were checked against a simulated console only (see
+> [What was tested](#what-was-tested)). Save first, and go back to v0.3.1 if something that worked there does not.
 
 ## Use it
 
