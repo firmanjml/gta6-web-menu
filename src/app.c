@@ -32,7 +32,7 @@
 
 #define ASSET(name) extern const unsigned char asset_##name[], asset_##name##_end[]
 ASSET(defs_main); ASSET(defs_spawner); ASSET(defs_peds); ASSET(defs_weapons);
-ASSET(index_html); ASSET(app_js); ASSET(style_css); ASSET(manifest); ASSET(sw_js);
+ASSET(index_html); ASSET(i18n_js); ASSET(app_js); ASSET(style_css); ASSET(manifest); ASSET(sw_js);
 ASSET(icon_svg); ASSET(icon_192); ASSET(icon_512);
 #define FILE_ASSET(path, type, name) { path, type, asset_##name, asset_##name##_end }
 
@@ -40,6 +40,7 @@ const Asset *app_asset(const char *path) {
     static const Asset files[] = {
         FILE_ASSET("/",                     "text/html; charset=utf-8",       index_html),
         FILE_ASSET("/index.html",           "text/html; charset=utf-8",       index_html),
+        FILE_ASSET("/i18n.js",              "text/javascript; charset=utf-8", i18n_js),
         FILE_ASSET("/app.js",               "text/javascript; charset=utf-8", app_js),
         FILE_ASSET("/style.css",            "text/css; charset=utf-8",        style_css),
         FILE_ASSET("/manifest.webmanifest", "application/manifest+json",      manifest),

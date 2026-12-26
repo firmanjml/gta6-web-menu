@@ -59,7 +59,8 @@
       <h1>VI <span>Web Menu</span></h1>
     </div>
     <div class="banner-side">
-      <p class="banner-sub">Story mode · PS5</p>
+      <p class="banner-sub" id="banner-sub">Story mode · PS5</p>
+      <button id="lang" class="theme" type="button" title="Language" aria-label="Language">🌐</button>
       <button id="theme" class="theme" type="button" title="Switch theme" aria-label="Switch theme">◐</button>
     </div>
   </header>
@@ -81,7 +82,7 @@
   <footer class="foot">
     <div id="action" class="action" hidden></div>
     <div class="desc-box">
-      <span class="desc-kicker">Details</span>
+      <span class="desc-kicker" id="desc-kicker">Details</span>
       <p id="desc" class="desc" role="status" aria-live="polite"></p>
     </div>
     <p class="status"><span class="dot" id="dot"></span><span id="conn-text">…</span></p>
@@ -90,6 +91,7 @@
 </main>
 
 <noscript><p class="noscript">This page needs JavaScript.</p></noscript>
+<script src="/i18n.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>
