@@ -76,6 +76,12 @@ static int ranges_overlap(uint64_t a, uint64_t alen, uint64_t b, uint64_t blen) 
 }
 
 int cave_add(Pack *p, const char *name, uint64_t addr, uint32_t len) {
+    if (!pack_layout_check_code(p, addr, len)) {
+        mods_log("! code area %s (0x%llX, %u bytes) is outside %s layout bounds", name,
+                 (unsigned long long)addr, len, p->version);
+        p->cave_conflict = 1;
+        return -1;
+    }
     for (int i = 0; i < p->ncave; i++) {
         if (!ranges_overlap(addr, len, p->cave[i].addr, p->cave[i].len)) continue;
         mods_log("! code areas overlap: %s and %s", name, p->cave[i].name);
@@ -159,6 +165,7 @@ static void nc_build_cave(unsigned char *c, uint64_t mb, uint64_t orig) {
 }
 
 int nc_ensure_hook(Pack *p, uint32_t pid) {
+    if (p->scaffold || !pack_feature_on(p, PF_NATIVEHOOK)) return -1;
     uint64_t got = 0, orig;
     unsigned char cur[NC_CAVE_LEN], want[NC_CAVE_LEN];
     if (session_ok(pid, p->nh_got)) return 0;
@@ -275,7 +282,8 @@ int nc_ensure_script_hook(Pack *p, uint32_t pid) {
 }
 
 int script_ready(const Pack *p) {
-    return p->verified == 1 && p->has_nh && p->nh_shook && p->nh_scave;
+    return p->verified == 1 && !p->scaffold && p->has_nh && p->nh_shook && p->nh_scave &&
+           pack_feature_on(p, PF_SCRIPT_HOOK);
 }
 
 /* ---------- the call ---------- */

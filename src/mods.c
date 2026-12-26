@@ -28,6 +28,7 @@
 
 Pack g_packs[MAX_PACKS];
 int  g_npacks;
+int  g_active_pack;
 Mod *g_mods;
 int  g_nmods;
 
@@ -214,6 +215,145 @@ static Pack *find_pack(const char *id, const char *version) {
     return NULL;
 }
 
+int pack_feature_on(const Pack *p, uint32_t flag) {
+    if (!p || p->scaffold) return 0;
+    return (p->features & flag) == flag;
+}
+
+static int addr_in_range(uint64_t addr, uint32_t len, uint64_t lo, uint64_t hi) {
+    if (lo >= hi || addr < lo) return 0;
+    uint64_t span = hi - lo;
+    return (uint64_t)len <= span && addr - lo <= span - (uint64_t)len;
+}
+
+int pack_layout_check_code(const Pack *p, uint64_t addr, uint32_t len) {
+    if (!p || !p->layout.has_text) return 1;
+    return addr_in_range(addr, len, p->base + p->layout.text_cave_min, p->base + p->layout.text_cave_max);
+}
+
+int pack_layout_check_data(const Pack *p, uint64_t addr, uint32_t len) {
+    if (!p || !p->layout.has_bss) return 1;
+    return addr_in_range(addr, len, p->base + p->layout.bss_scratch_min, p->base + p->layout.bss_scratch_max);
+}
+
+static void parse_layout(Pack *p, JNode *r) {
+    JNode *l = json_get(r, "layout");
+    if (!l || l->t != J_OBJ) return;
+
+    const char *te = json_str(l, "text_end", NULL);
+    const char *tc0 = json_str(l, "text_cave_min", NULL);
+    const char *tc1 = json_str(l, "text_cave_max", NULL);
+    if (te || tc0 || tc1) {
+        p->layout.text_end = parse_hex_u64(te);
+        p->layout.text_cave_min = parse_hex_u64(tc0);
+        p->layout.text_cave_max = parse_hex_u64(tc1);
+        if (!tc0 || !tc1 || p->layout.text_cave_min >= p->layout.text_cave_max ||
+            (te && p->layout.text_end > p->layout.text_cave_min)) {
+            mods_log("! %s: invalid layout text cave bounds", p->file);
+            p->cave_conflict = 1;
+        } else {
+            p->layout.has_text = 1;
+        }
+    }
+
+    const char *rs = json_str(l, "relro_start", NULL);
+    const char *re = json_str(l, "relro_end", NULL);
+    const char *pg = json_str(l, "pltgot", NULL);
+    const char *gs = json_str(l, "got_start", NULL);
+    const char *ge = json_str(l, "got_end", NULL);
+    if (rs || re || pg || gs || ge) {
+        p->layout.relro_start = parse_hex_u64(rs);
+        p->layout.relro_end = parse_hex_u64(re);
+        p->layout.pltgot = parse_hex_u64(pg);
+        p->layout.got_start = parse_hex_u64(gs);
+        p->layout.got_end = parse_hex_u64(ge);
+        int bad = (rs && re && p->layout.relro_start >= p->layout.relro_end) ||
+                  (gs && ge && p->layout.got_start >= p->layout.got_end) ||
+                  (rs && re && gs && ge &&
+                   (p->layout.got_start < p->layout.relro_start || p->layout.got_end > p->layout.relro_end));
+        if (bad) {
+            mods_log("! %s: invalid layout RELRO/GOT bounds", p->file);
+            p->cave_conflict = 1;
+        } else {
+            p->layout.has_relro = 1;
+        }
+    }
+
+    const char *bs = json_str(l, "bss_start", NULL);
+    const char *be = json_str(l, "bss_end", NULL);
+    const char *sc0 = json_str(l, "bss_scratch_min", NULL);
+    const char *sc1 = json_str(l, "bss_scratch_max", NULL);
+    if (bs || be || sc0 || sc1) {
+        p->layout.bss_start = parse_hex_u64(bs);
+        p->layout.bss_end = parse_hex_u64(be);
+        p->layout.bss_scratch_min = parse_hex_u64(sc0);
+        p->layout.bss_scratch_max = parse_hex_u64(sc1);
+        int bad = !sc0 || !sc1 || p->layout.bss_scratch_min >= p->layout.bss_scratch_max ||
+                  (bs && p->layout.bss_scratch_min < p->layout.bss_start) ||
+                  (be && p->layout.bss_scratch_max > p->layout.bss_end);
+        if (bad) {
+            mods_log("! %s: invalid layout BSS scratch bounds", p->file);
+            p->cave_conflict = 1;
+        } else {
+            p->layout.has_bss = 1;
+        }
+    }
+}
+
+static void parse_features(Pack *p, JNode *r) {
+    static const struct { const char *key; uint32_t flag; } table[] = {
+        { "memory_patches",  PF_MEMORY },
+        { "nativehook",      PF_NATIVEHOOK },
+        { "script_hook",     PF_SCRIPT_HOOK },
+        { "stamina",         PF_STAMINA },
+        { "money",           PF_MONEY },
+        { "vehicle_spawner", PF_VSPAWN },
+        { "ped_spawner",     PF_PSPAWN },
+        { "weapons",         PF_WEAPONS },
+        { "wanted",          PF_WANTED },
+    };
+    p->features = PF_ALL;
+    p->has_features = 0;
+    JNode *f = json_get(r, "features");
+    if (!f || f->t != J_OBJ) return;
+    p->has_features = 1;
+    p->features = 0;
+    for (int i = 0; i < COUNT(table); i++)
+        if (json_true(f, table[i].key)) p->features |= table[i].flag;
+}
+
+static uint32_t mod_feature_flag(const Mod *m) {
+    switch (m->type) {
+    case MT_CHECK:
+    case MT_LIST:    return PF_MEMORY;
+    case MT_INVITEM: return PF_MONEY;
+    case MT_VSPAWN:  return PF_VSPAWN;
+    case MT_PSPAWN:  return PF_PSPAWN;
+    case MT_NCALL: {
+        uint32_t flags = PF_NATIVEHOOK;
+        for (int k = 0; k < m->nopt; k++) {
+            for (int q = 0; q < m->opt[k].nstep; q++) {
+                const NStep *st = &m->opt[k].step[q];
+                if (st->script) flags |= PF_SCRIPT_HOOK;
+                if (!st->special) continue;
+                if (!strcmp(st->special, "stamina_max") || !strcmp(st->special, "stamina_restore"))
+                    flags |= PF_STAMINA;
+                else if (!strcmp(st->special, "cash_bindings") || !strcmp(st->special, "cash_redraw"))
+                    flags |= PF_MONEY;
+                else if (!strcmp(st->special, "wanted_clear") || !strcmp(st->special, "wanted_six"))
+                    flags |= PF_WANTED;
+                else if (!strcmp(st->special, "weapon_give"))
+                    flags |= PF_WEAPONS;
+                else if (!strcmp(st->special, "ped_nearby") || !strcmp(st->special, "ped_restore"))
+                    flags |= PF_PSPAWN;
+            }
+        }
+        return flags;
+    }
+    }
+    return PF_ALL;
+}
+
 static Pack *new_pack(JNode *r, const char *file) {
     Pack *p = &g_packs[g_npacks];
     memset(p, 0, sizeof *p);
@@ -223,7 +363,11 @@ static Pack *new_pack(JNode *r, const char *file) {
     p->id = json_str(r, "id", "?");
     p->version = json_str(r, "version", "?");
     p->process = json_str(r, "process", "eboot.bin");
+    p->status = json_str(r, "status", "verified");
+    p->scaffold = !strcmp(p->status, "scaffold");
     p->base = parse_hex_u64(json_str(r, "base", "400000"));
+    parse_layout(p, r);
+    parse_features(p, r);
 
     JNode *verify = json_get(r, "verify");
     if (verify && verify->t == J_ARR) {
@@ -235,14 +379,25 @@ static Pack *new_pack(JNode *r, const char *file) {
         p->nverify = verify->nk;
     }
     JNode *nh = json_get(r, "nativehook");
-    if (nh) {
+    if (nh && pack_feature_on(p, PF_NATIVEHOOK)) {
         p->has_nh = 1;
         p->nh_got = p->base + parse_hex_u64(json_str(nh, "got", "0"));
         p->nh_cave = p->base + parse_hex_u64(json_str(nh, "cave", "0"));
         p->nh_mb = p->base + parse_hex_u64(json_str(nh, "mailbox", "0"));
+        if (!pack_layout_check_data(p, p->nh_mb, 0x100)) {
+            mods_log("! %s: nativehook mailbox is outside layout BSS scratch bounds", p->file);
+            p->cave_conflict = 1;
+        }
+        if (p->layout.has_relro && p->layout.got_end > p->layout.got_start &&
+            !addr_in_range(p->nh_got, 8, p->base + p->layout.got_start, p->base + p->layout.got_end)) {
+            mods_log("! %s: nativehook GOT slot is outside layout GOT bounds", p->file);
+            p->cave_conflict = 1;
+        }
         if (json_str(nh, "script_hook", NULL)) p->nh_shook = p->base + parse_hex_u64(json_str(nh, "script_hook", "0"));
         if (json_str(nh, "script_cave", NULL)) p->nh_scave = p->base + parse_hex_u64(json_str(nh, "script_cave", "0"));
         caves_add_fixed(p);
+    } else if (nh) {
+        mods_log("- %s: nativehook disabled by profile features", p->file);
     }
     money_parse_pack(p, r);
     return p;
@@ -274,7 +429,7 @@ static int load_text(const char *text, const char *file) {
 
     JNode *mods = json_get(r, "mods");
     int added = 0;
-    if (mods && mods->t == J_ARR) {
+    if (mods && mods->t == J_ARR && mods->nk > 0) {
         g_mods = realloc(g_mods, (g_nmods + mods->nk) * sizeof(Mod));
         for (int i = 0; i < mods->nk; i++) {
             if (parse_mod(p, &g_mods[g_nmods], mods->kids[i], file)) continue;
@@ -282,7 +437,8 @@ static int load_text(const char *text, const char *file) {
             added++;
         }
     }
-    mods_log("Loaded %s: %s %s v%s - %d mods", file, p->id, p->name, p->version, added);
+    mods_log("Loaded %s: %s %s v%s (%s) - %d mods", file, p->id, p->name, p->version,
+             p->scaffold ? "scaffold" : "verified", added);
     if (!extends) g_npacks++;
     return 0;
 }
@@ -299,14 +455,18 @@ void mods_free(void) {
     g_mods = NULL;
     g_nmods = 0;
     g_npacks = 0;
+    g_active_pack = 0;
     mods_session_reset();
 }
 
 void pack_verify_all(uint32_t pid) {
     for (int i = 0; i < g_npacks; i++) {
         Pack *p = &g_packs[i];
-        if (!p->nverify) {
+        if (p->scaffold || !p->nverify) {
             p->verified = 0;
+            if (p->scaffold)
+                mods_log("- %s: version %s is a scaffold profile (no verify signatures yet) - features disabled",
+                         p->file, p->version);
             continue;
         }
         p->verified = 1;
@@ -407,7 +567,7 @@ void mod_refresh(Mod *m, uint32_t pid) {
         m->status = ST_NC;
         return;
     }
-    if (m->pack->verified < 0) {   /* another game build: its addresses are not read */
+    if (m->pack->verified < 0 || m->pack->scaffold || !pack_feature_on(m->pack, mod_feature_flag(m))) {
         m->status = ST_NA;
         return;
     }
@@ -444,8 +604,16 @@ int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
         mods_log("Not connected.");
         return -1;
     }
+    if (m->pack->scaffold) {
+        mods_log("✗ %s: %s (v%s) is a scaffold profile - blocked", m->name, m->pack->file, m->pack->version);
+        return -1;
+    }
     if (m->pack->verified < 0) {
         mods_log("✗ %s: game version does not match %s (v%s) - blocked", m->name, m->pack->file, m->pack->version);
+        return -1;
+    }
+    if (!pack_feature_on(m->pack, mod_feature_flag(m))) {
+        mods_log("✗ %s: feature disabled in %s (v%s)", m->name, m->pack->file, m->pack->version);
         return -1;
     }
     mods_log("▶ %s", m->name);
@@ -487,8 +655,16 @@ int mod_apply(Mod *m, uint32_t pid, int opt, double value) {
 
 int mod_remove(Mod *m, uint32_t pid) {
     if (!rpc_connected() || !pid || m->type != MT_CHECK) return -1;
+    if (m->pack->scaffold) {
+        mods_log("✗ %s: %s (v%s) is a scaffold profile - blocked", m->name, m->pack->file, m->pack->version);
+        return -1;
+    }
     if (m->pack->verified < 0) {
         mods_log("✗ %s: game does not match %s - blocked", m->name, m->pack->file);
+        return -1;
+    }
+    if (!pack_feature_on(m->pack, mod_feature_flag(m))) {
+        mods_log("✗ %s: feature disabled in %s (v%s)", m->name, m->pack->file, m->pack->version);
         return -1;
     }
     mods_log("■ disable %s", m->name);

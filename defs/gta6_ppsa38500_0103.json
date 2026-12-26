@@ -1,0 +1,44 @@
+{
+ "name": "Grand Theft Auto VI",
+ "id": "PPSA38500",
+ "version": "01.003.001",
+ "process": "eboot.bin",
+ "status": "scaffold",
+ "title_ids": [
+  "PPSA38500",
+  "PPSA01547"
+ ],
+ "credits": [
+  "HSgod (github.com/HSgod/ViceTuner)"
+ ],
+ "base": "400000",
+ "layout": {
+  "_about": "Verified public 01.003.001 eboot.bin segment and scratch layout ranges from ViceTuner/src/core/build_profile.c (Profile 1). Image-relative offsets (without the 0x400000 base).",
+  "text_end": "8EC92CC",
+  "text_cave_min": "8EC9300",
+  "text_cave_max": "8ECC000",
+  "relro_start": "9E28000",
+  "relro_end": "A34C000",
+  "pltgot": "A346108",
+  "got_start": "A346000",
+  "got_end": "A348000",
+  "bss_start": "A34C000",
+  "bss_end": "E6E1DA8",
+  "bss_scratch_min": "DA24000",
+  "bss_scratch_max": "DBA3D94"
+ },
+ "features": {
+  "memory_patches": false,
+  "nativehook": false,
+  "script_hook": false,
+  "stamina": false,
+  "money": false,
+  "vehicle_spawner": false,
+  "ped_spawner": false,
+  "weapons": false,
+  "wanted": false
+ },
+ "verify": [],
+ "mods": [],
+ "_notes": "Scaffolded profile only: no 01.003.001 gameplay offsets, native handlers, GOT slots, or verify byte signatures are populated yet. All features stay gated off until verified values are supplied and tested on hardware."
+}
