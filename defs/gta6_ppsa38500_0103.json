@@ -55,6 +55,18 @@
    "note": "Timecycle JOAAT table start in .rodata from ViceTuner vt_timecycle.c; readable under retail XOM"
   }
  ],
+ "verify_ptrs": [
+  {
+   "offset": "A2A8638",
+   "target": "61F9980",
+   "note": "taa2u_exec vtable slot in .data.rel.ro (r--), verified from ViceTuner build_profile.c (Profile 1)"
+  },
+  {
+   "offset": "A2A8598",
+   "target": "61F5780",
+   "note": "pssr_exec vtable slot in .data.rel.ro (r--), verified from ViceTuner build_profile.c (Profile 1)"
+  }
+ ],
  "mods": [
   {
    "id": "gta6_0103_motion_blur",
@@ -126,16 +138,26 @@
    "name": "Frame time target (Experimental)",
    "type": "list",
    "category": "World",
-   "description": "Sets g_target_frame_sec float32 (0xAB01FE0, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
-   "hint_en": "Sets the game's frame-time target (1/30s default, 1/40s, or 1/60s). Requires 120 Hz output for 40/60 FPS.",
+   "description": "Sets g_min_frame_sec (0xAB01FDC), g_target_frame_sec (0xAB01FE0), and g_target_frametime_us (0xE2DA8A0) from ViceTuner build_profile.c. Pure RW data writes, read-back verified, XOM-safe.",
+   "hint_en": "Sets the game's frame-time target (30, 40, or 60 FPS). Works standalone in XOM Data-Only mode.",
    "options": [
     {
      "name": "30 FPS (default)",
      "memory": [
       {
+       "offset": "AB01FDC",
+       "on": "8988083D",
+       "off": "8988083D"
+      },
+      {
        "offset": "AB01FE0",
        "on": "8988083D",
        "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "35820000",
+       "off": "35820000"
       }
      ]
     },
@@ -143,9 +165,19 @@
      "name": "40 FPS",
      "memory": [
       {
-       "offset": "AB01FE0",
-       "on": "CDCCCC3C",
+       "offset": "AB01FDC",
+       "on": "3EC3AE39",
        "off": "8988083D"
+      },
+      {
+       "offset": "AB01FE0",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "A8610000",
+       "off": "35820000"
       }
      ]
     },
@@ -153,9 +185,19 @@
      "name": "60 FPS",
      "memory": [
       {
-       "offset": "AB01FE0",
-       "on": "8988883C",
+       "offset": "AB01FDC",
+       "on": "3EC3AE39",
        "off": "8988083D"
+      },
+      {
+       "offset": "AB01FE0",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "1A410000",
+       "off": "35820000"
       }
      ]
     }

@@ -20,6 +20,11 @@ enum { MT_CHECK, MT_LIST, MT_INVITEM, MT_NCALL, MT_VSPAWN, MT_PSPAWN };
 /* card states: not connected, off, on, some of the bytes written, read error, no readable state */
 enum { ST_NC, ST_OFF, ST_ON, ST_PARTIAL, ST_ERR, ST_NA };
 
+/* one relocated pointer check in .data.rel.ro (r--): reads 64-bit value at base+off, expects base+target */
+typedef struct {
+    uint64_t off, target;
+} PtrCheck;
+
 /* one memory patch: "on" bytes, and the "off" bytes that undo it (offb == NULL: nothing to undo) */
 typedef struct {
     uint64_t off;               /* relative to the pack's base */
@@ -79,6 +84,9 @@ typedef struct Pack {
     uint64_t base;
     MemE *verify;               /* bytes that identify the game build */
     int nverify;
+    PtrCheck *verify_ptrs;      /* relocated .data.rel.ro pointer checks (XOM-safe) */
+    int nverify_ptrs;
+    int xom;                    /* 1 = execute-only .text detected; .text writes blocked */
     int verified;               /* 0 = not checked, 1 = this build, -1 = another build */
     int scaffold;               /* 1 = layout/profile scaffold without verified gameplay offsets */
     uint32_t features;          /* PF_* bitmask */

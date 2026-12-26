@@ -378,6 +378,15 @@ static Pack *new_pack(JNode *r, const char *file) {
         }
         p->nverify = verify->nk;
     }
+    JNode *vptrs = json_get(r, "verify_ptrs");
+    if (vptrs && vptrs->t == J_ARR) {
+        p->verify_ptrs = calloc(vptrs->nk + 1, sizeof(PtrCheck));
+        for (int i = 0; i < vptrs->nk; i++) {
+            p->verify_ptrs[i].off = parse_hex_u64(json_str(vptrs->kids[i], "offset", "0"));
+            p->verify_ptrs[i].target = parse_hex_u64(json_str(vptrs->kids[i], "target", "0"));
+        }
+        p->nverify_ptrs = vptrs->nk;
+    }
     JNode *nh = json_get(r, "nativehook");
     if (nh && pack_feature_on(p, PF_NATIVEHOOK)) {
         p->has_nh = 1;
@@ -516,10 +525,25 @@ void mods_set_base(uint64_t new_base) {
     mods_session_reset();
 }
 
+static int detect_xom(const Pack *p, uint32_t pid) {
+    unsigned char hdr[16];
+    if (rpc_read(pid, p->base, hdr, sizeof hdr) != 0) return 0;
+    for (size_t i = 0; i < sizeof hdr; i++)
+        if (hdr[i] != 0) return 0;
+    return 1;
+}
+
+static int is_text_offset(const Pack *p, uint64_t off) {
+    if (p->layout.has_text && off < p->layout.text_cave_max) return 1;
+    if (p->layout.has_relro && off < p->layout.relro_start) return 1;
+    return 0;
+}
+
 void pack_verify_all(uint32_t pid) {
     for (int i = 0; i < g_npacks; i++) {
         Pack *p = &g_packs[i];
-        if (p->scaffold || !p->nverify) {
+        p->xom = 0;
+        if (p->scaffold || (!p->nverify && !p->nverify_ptrs)) {
             p->verified = 0;
             if (p->scaffold)
                 mods_log("- %s: version %s is a scaffold profile (no verify signatures yet) - features disabled",
@@ -533,8 +557,19 @@ void pack_verify_all(uint32_t pid) {
             if (v->len > (int)sizeof cur || rpc_read(pid, p->base + v->off, cur, v->len) || memcmp(cur, v->on, v->len))
                 p->verified = -1;
         }
-        mods_log(p->verified > 0 ? "✓ %s: game version %s confirmed"
-                                 : "✗ %s: game is NOT version %s - mods blocked", p->file, p->version);
+        for (int k = 0; k < p->nverify_ptrs; k++) {
+            uint64_t ptr = 0;
+            const PtrCheck *vp = &p->verify_ptrs[k];
+            if (rpc_read(pid, p->base + vp->off, &ptr, sizeof ptr) || ptr != p->base + vp->target)
+                p->verified = -1;
+        }
+        if (p->verified > 0 && detect_xom(p, pid)) {
+            p->xom = 1;
+            mods_log("! %s: execute-only .text (XOM) detected - .text writes blocked (data-only mode)", p->file);
+        }
+        mods_log(p->verified > 0 ? "✓ %s: game version %s confirmed%s"
+                                 : "✗ %s: game is NOT version %s - mods blocked",
+                 p->file, p->version, p->xom ? " (XOM data-only)" : "");
     }
 }
 
@@ -566,6 +601,11 @@ static int mem_state(Pack *p, const MemE *m, int n, uint32_t pid) {
 static int write_entries(Pack *p, const MemE *m, int n, uint32_t pid) {
     unsigned char buf[2048];
     for (int i = 0; i < n; i++) {
+        if (p->xom && is_text_offset(p, m[i].off)) {
+            mods_log("  ✗ write 0x%llX blocked (execute-only .text / XOM data-only mode)",
+                     (unsigned long long)(p->base + m[i].off));
+            return -1;
+        }
         uint64_t addr = p->base + m[i].off;
         if (m[i].len <= (int)sizeof buf && rpc_read(pid, addr, buf, m[i].len) == 0 && !memcmp(buf, m[i].on, m[i].len)) {
             mods_log("  = 0x%llX already set (%d bytes)", (unsigned long long)addr, m[i].len);
@@ -587,6 +627,11 @@ static int restore_entries(Pack *p, const MemE *m, int n, uint32_t pid, int only
     unsigned char buf[2048];
     for (int i = n - 1; i >= 0; i--) {
         if (!m[i].offb || !memcmp(m[i].on, m[i].offb, m[i].len)) continue;   /* nothing to undo */
+        if (p->xom && is_text_offset(p, m[i].off)) {
+            mods_log("  ✗ restore 0x%llX blocked (execute-only .text / XOM data-only mode)",
+                     (unsigned long long)(p->base + m[i].off));
+            return -1;
+        }
         uint64_t addr = p->base + m[i].off;
         if (only_if_on && (m[i].len > (int)sizeof buf || rpc_read(pid, addr, buf, m[i].len) != 0 ||
                            memcmp(buf, m[i].on, m[i].len)))
