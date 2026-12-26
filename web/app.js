@@ -217,9 +217,20 @@ function connect() {
 
 // ---------- menus: each returns {title, rows, desc?} ----------
 // row: {label, val, cls, kind: 'sub'|'action'|'info'|'field'|'veh'|'log', desc, dis, run, ...}
+const section = (label) => ({ kind: 'header', label });
+// Section headings for the World cards, the way console menus group their rows (only cards listed here get a heading).
+const SECTION_OF = {
+  gta6_0103_motion_blur: 'Graphics',
+  gta6_0103_lod_scale: 'Graphics',
+  gta6_0103_frame_time: 'Performance',
+  gta6_0103_frame_lock: 'Performance',
+  gta6_0103_weather: 'World',
+};
+
 function menuMain() {
   const rows = [];
   const on = state.connected;
+  rows.push(section('General'));
   rows.push({
     label: 'Connection',
     val: on ? 'Connected' : 'Not connected',
@@ -239,11 +250,15 @@ function menuMain() {
       run: () => open('spawn:' + sp.id),
       desc: sp.hint_en,
     });
+  let cats = 0;
   for (const cat of CAT_ORDER) {
     const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
-    if (n)
-      rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
+    if (!n) continue;
+    if (!cats) rows.push(section('Categories'));
+    cats++;
+    rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
   }
+  rows.push(section('System'));
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };
 }
@@ -331,16 +346,19 @@ function cardRow(c) {
 }
 
 function menuCat(cat) {
-  return {
-    title: cat,
-    rows: state.cards
-      .filter((c) => c.cat === cat && c.type !== 'vspawn')
-      .map((c) =>
-        c.type === 'pspawn'
-          ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en }
-          : cardRow(c),
-      ),
-  };
+  const rows = [];
+  let sec = '';
+  for (const c of state.cards.filter((x) => x.cat === cat && x.type !== 'vspawn')) {
+    const s = SECTION_OF[c.id] || '';
+    if (s && s !== sec) rows.push(section(s));
+    sec = s;
+    rows.push(
+      c.type === 'pspawn'
+        ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en }
+        : cardRow(c),
+    );
+  }
+  return { title: cat, rows };
 }
 
 function menuCard(cid) {
@@ -525,8 +543,43 @@ function syncTabs(id) {
   for (const b of [...track.children]) b.className = 'tab' + (b.dataset.k === key ? ' active' : '');
 }
 
+// ---------- row icons (console-menu style) ----------
+const ICONS = {
+  Connection: '🔗',
+  'Vehicle Spawner': '🚗',
+  Vehicle: '🚗',
+  Player: '👤',
+  Weapons: '🔫',
+  World: '🌍',
+  Money: '💰',
+  Log: '📋',
+  Health: '❤️',
+  'Wanted level': '⭐',
+  'Ped Models': '🧍',
+  'Invincible + stamina': '🛡️',
+  'Disable motion blur': '💨',
+  'LOD scale': '👁️',
+  'Weather (XOM-safe)': '☁️',
+  'Frame time target (Experimental)': '⏱️',
+  'Frame lock (refresh pacing)': '🔒',
+  'Cash (wallet)': '💵',
+  'Home stash': '🏠',
+  'Give weapon': '🎯',
+  'Freeze time': '⏸️',
+  'Set time': '🕒',
+  'Clock speed': '⏩',
+  Search: '🔍',
+  'Search weapons': '🔍',
+  Game: '🎮',
+  Debugger: '🛠️',
+  Firmware: '⚙️',
+  Menu: '📱',
+  Disconnect: '⏏️',
+};
+const iconFor = (r) => (r.kind === 'header' ? '' : ICONS[r.label] || (r.kind === 'info' ? '•' : '▸'));
+
 // ---------- draw ----------
-const selectable = (r) => r.kind !== 'info' && r.kind !== 'log';
+const selectable = (r) => r.kind !== 'info' && r.kind !== 'log' && r.kind !== 'header';
 function clampCursor(id) {
   let i = cursor.get(id) ?? items.findIndex(selectable);
   if (i < 0 || i >= items.length || !selectable(items[i])) i = items.findIndex(selectable);
@@ -596,6 +649,7 @@ function drawRows(id, cur) {
   const want = items.map((r, i) => {
     if (r.kind === 'log') return el('pre', { class: 'logtext', text: logText || 'Nothing yet.' });
     if (r.kind === 'field') return fieldRow(id, r, i);
+    if (r.kind === 'header') return el('div', { class: 'sec', text: r.label });
     const row = el(
       r.kind === 'info' ? 'div' : 'button',
       {
@@ -612,6 +666,7 @@ function drawRows(id, cur) {
         tabindex: '-1',
         'data-i': i,
       },
+      el('span', { class: 'ico', text: iconFor(r), 'aria-hidden': 'true' }),
       el('span', { class: 'label', text: r.label }),
       el('span', { class: 'val ' + (r.cls || ''), text: r.val || '' }),
     );
@@ -825,6 +880,24 @@ async function poll() {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) poll();
 });
+
+// Theme switch: Vice sunset (default) / Leonida blue. The button only exists on the real page.
+const themeBtn = $('theme');
+function applyTheme(t) {
+  if (document.documentElement && document.documentElement.setAttribute) {
+    document.documentElement.setAttribute('data-theme', t === 'blue' ? 'blue' : 'sunset');
+  }
+  if (themeBtn) themeBtn.textContent = t === 'blue' ? '☀' : '◐';
+}
+if (themeBtn) {
+  let theme = store.get('theme', 'sunset');
+  applyTheme(theme);
+  themeBtn.addEventListener('click', () => {
+    theme = theme === 'blue' ? 'sunset' : 'blue';
+    store.set('theme', theme);
+    applyTheme(theme);
+  });
+}
 
 // A service worker only registers on a secure origin (https or localhost). Over plain http on the
 // console's IP the page still works; it just cannot be cached for offline start.
