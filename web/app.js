@@ -9,25 +9,25 @@
 const CAT_ORDER = ['Vehicle', 'Player', 'Weapons', 'World', 'Money', 'Other'];
 const NOTE = 'Story mode only. Use at your own risk and save often.';
 const RESULT = {
-  ok: (n) => `Spawned ${n} in front of you.`,
-  unconfirmed: (n) => `The spawn call for ${n} ran, but the game did not report a new vehicle. Look around you.`,
-  floating: (n) => `Spawned ${n}, but it could not be moved to the ground. Look above you. The log says why.`,
-  timeout: (n, s) => `${n} did not load within ${s} s. Nothing was spawned and the request was released. Try again.`,
-  unknown_model: (n) => `This game build has no model for ${n}.`,
-  not_in_game: () => 'No player found. Load into story mode, then try again.',
-  build_mismatch: () => 'Game build check failed. The spawner is blocked.',
-  not_picked_up: () => 'The game did not run the call. Unpause or leave the menu, then try again.',
-  error: () => 'The spawn failed. Open the log for details.',
-  busy: () => 'A spawn is already running.',
+  ok: (n) => tf('Spawned {n} in front of you.', { n }),
+  unconfirmed: (n) => tf('Spawned {n}, but the game did not report a new vehicle. Look around you.', { n }),
+  floating: (n) => tf('Spawned {n}, but it could not be moved to the ground. Look above you. The log says why.', { n }),
+  timeout: (n, s) => tf('{n} did not load within {s} s. Nothing was spawned and the request was released. Try again.', { n, s }),
+  unknown_model: (n) => tf('This game build has no model for {n}.', { n }),
+  not_in_game: () => t('No player found. Load into story mode, then try again.'),
+  build_mismatch: () => t('Game build check failed. The spawner is blocked.'),
+  not_picked_up: () => t('The game did not run the call. Unpause or leave the menu, then try again.'),
+  error: () => t('The spawn failed. Open the log for details.'),
+  busy: () => t('A spawn is already running.'),
 };
 const PED_RESULT = {
-  ok: (n) => `Created ${n} and verified it as your current character.`,
+  ok: (n) => tf('Created {n} and verified it as your current character.', { n }),
   unconfirmed: (n) =>
-    `Creation or the switch to ${n} was not confirmed. A queued ped may appear later. Check the log before trying again.`,
-  timeout: (n, s) => `${n} did not load within ${s} s. Nothing was created and the request was released.`,
-  unknown_model: (n) => `This game build has no model for ${n}.`,
-  not_picked_up: () => 'The script call did not complete. A queued ped may still appear; check the log.',
-  error: () => 'Ped creation or switching failed. Open the log for details.',
+    tf('Creation or the switch to {n} was not confirmed. A queued ped may appear later. Check the log before trying again.', { n }),
+  timeout: (n, s) => tf('{n} did not load within {s} s. Nothing was created and the request was released.', { n, s }),
+  unknown_model: (n) => tf('This game build has no model for {n}.', { n }),
+  not_picked_up: () => t('The script call did not complete. A queued ped may still appear; check the log.'),
+  error: () => t('Ped creation or switching failed. Open the log for details.'),
 };
 const PED_NOTE = 'Save before changing character. Use on foot.';
 const PHASE = {
@@ -54,6 +54,56 @@ const store = {
     }
   },
 };
+
+// ---------- language (translations live in /i18n.js; without it the page is English) ----------
+const I18N = (typeof window !== 'undefined' && window.VI_I18N) || null;
+const LANGS = (I18N && I18N.LANGS) || [{ code: 'en', name: 'English' }];
+const RTL_LANGS = ['ar', 'fa', 'ur', 'he'];
+let lang = store.get('lang', 'en');
+if (!LANGS.some((l) => l.code === lang)) lang = 'en';
+function t(s) {
+  const d = I18N && I18N.DICT && I18N.DICT[lang];
+  return d && Object.prototype.hasOwnProperty.call(d, s) && d[s] ? d[s] : s;
+}
+function tf(s, vars) {
+  let r = t(s);
+  for (const k of Object.keys(vars || {})) r = r.split('{' + k + '}').join(String(vars[k]));
+  return r;
+}
+function tval(v) {
+  const s = String(v == null ? '' : v);
+  if (s.endsWith(' ›')) return t(s.slice(0, -2)) + ' ›';
+  return t(s);
+}
+function ttitle(s) {
+  return String(s || '')
+    .split(' · ')
+    .map((p) => t(p))
+    .join(' · ');
+}
+function applyLang() {
+  if (document.documentElement && document.documentElement.setAttribute) {
+    document.documentElement.setAttribute('lang', lang);
+    document.documentElement.setAttribute('dir', RTL_LANGS.includes(lang) ? 'rtl' : 'ltr');
+  }
+  const dk = $('desc-kicker');
+  if (dk) dk.textContent = t('Details');
+  const bs = $('banner-sub');
+  if (bs) bs.textContent = t('Story mode · PS5');
+  const lb = $('lang');
+  if (lb) {
+    lb.title = t('Language');
+    lb.setAttribute('aria-label', t('Language'));
+  }
+  const tb = $('theme');
+  if (tb) tb.title = t('Switch theme');
+}
+function setLang(code) {
+  if (!LANGS.some((l) => l.code === code)) return;
+  lang = code;
+  store.set('lang', code);
+  applyLang();
+}
 
 let state = null; // last /api/state
 let reachable = true;
@@ -217,9 +267,20 @@ function connect() {
 
 // ---------- menus: each returns {title, rows, desc?} ----------
 // row: {label, val, cls, kind: 'sub'|'action'|'info'|'field'|'veh'|'log', desc, dis, run, ...}
+const section = (label) => ({ kind: 'header', label });
+// Section headings for the World cards, the way console menus group their rows (only cards listed here get a heading).
+const SECTION_OF = {
+  gta6_0103_motion_blur: 'Graphics',
+  gta6_0103_lod_scale: 'Graphics',
+  gta6_0103_frame_time: 'Performance',
+  gta6_0103_frame_lock: 'Performance',
+  gta6_0103_weather: 'World',
+};
+
 function menuMain() {
   const rows = [];
   const on = state.connected;
+  rows.push(section('General'));
   rows.push({
     label: 'Connection',
     val: on ? 'Connected' : 'Not connected',
@@ -239,11 +300,15 @@ function menuMain() {
       run: () => open('spawn:' + sp.id),
       desc: sp.hint_en,
     });
+  let cats = 0;
   for (const cat of CAT_ORDER) {
     const n = state.cards.filter((c) => c.cat === cat && c.type !== 'vspawn').length;
-    if (n)
-      rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
+    if (!n) continue;
+    if (!cats) rows.push(section('Categories'));
+    cats++;
+    rows.push({ label: cat, val: `${n} ›`, kind: 'sub', run: () => open('cat:' + cat), desc: `${cat} options.` });
   }
+  rows.push(section('System'));
   rows.push({ label: 'Log', val: '›', kind: 'sub', run: () => open('log'), desc: 'What the menu did, step by step.' });
   return { title: 'Main Menu', rows };
 }
@@ -331,16 +396,19 @@ function cardRow(c) {
 }
 
 function menuCat(cat) {
-  return {
-    title: cat,
-    rows: state.cards
-      .filter((c) => c.cat === cat && c.type !== 'vspawn')
-      .map((c) =>
-        c.type === 'pspawn'
-          ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en }
-          : cardRow(c),
-      ),
-  };
+  const rows = [];
+  let sec = '';
+  for (const c of state.cards.filter((x) => x.cat === cat && x.type !== 'vspawn')) {
+    const s = SECTION_OF[c.id] || '';
+    if (s && s !== sec) rows.push(section(s));
+    sec = s;
+    rows.push(
+      c.type === 'pspawn'
+        ? { label: 'Ped Models', val: `${c.nveh} ›`, kind: 'sub', run: () => open('spawn:' + c.id), desc: c.hint_en }
+        : cardRow(c),
+    );
+  }
+  return { title: cat, rows };
 }
 
 function menuCard(cid) {
@@ -459,19 +527,127 @@ function menuLog() {
   return { title: 'Log', rows: [{ kind: 'log' }], desc: 'Newest lines are at the bottom.' };
 }
 
+function menuLang() {
+  return {
+    title: 'Language',
+    rows: LANGS.map((l) => ({
+      label: l.name,
+      val: l.code === lang ? '●' : '',
+      cls: l.code === lang ? 'mark' : '',
+      kind: 'action',
+      desc: 'Interface language.',
+      run: () => {
+        setLang(l.code);
+        back();
+      },
+    })),
+  };
+}
+
 function currentMenu() {
   const id = stack[stack.length - 1];
   if (id === 'main') return menuMain();
   if (id === 'conn') return menuConn();
   if (id === 'log') return menuLog();
+  if (id === 'lang') return menuLang();
   if (id.startsWith('cat:')) return menuCat(id.slice(4));
   if (id.startsWith('card:')) return menuCard(id.slice(5));
   if (id.startsWith('spawn:')) return menuSpawn(id.slice(6));
   return menuMain();
 }
 
+// ---------- category tabs (GTA VI settings style strip) ----------
+// Guarded: a page without the #tabs element (e.g. the DOM stand-in used by tests) simply skips it.
+let tabsKey = '';
+function tabTargets() {
+  const list = [['main', 'Main']];
+  for (const cat of CAT_ORDER) {
+    if (state && state.cards.some((c) => c.cat === cat && c.type !== 'vspawn')) list.push(['cat:' + cat, cat]);
+  }
+  return list;
+}
+function tabKey(id) {
+  if (!state || id === 'main' || id === 'conn' || id === 'log') return 'main';
+  if (id.startsWith('cat:')) return id;
+  if (id.startsWith('card:')) {
+    const c = state.cards.find((x) => x.id === id.slice(5));
+    return c ? 'cat:' + c.cat : 'main';
+  }
+  if (id.startsWith('spawn:')) {
+    const c = state.cards.find((x) => x.id === id.slice(6));
+    return c ? 'cat:' + c.cat : 'main';
+  }
+  return 'main';
+}
+function syncTabs(id) {
+  const track = $('tab-track');
+  if (!track || !state) return;
+  const tabs = tabTargets(),
+    key = tabKey(id),
+    sig = tabs.map((t) => t[0]).join('|');
+  if (sig !== tabsKey) {
+    track.replaceChildren(
+      ...tabs.map(([k, label]) =>
+        el('button', {
+          class: 'tab',
+          type: 'button',
+          text: label,
+          'data-k': k,
+          onclick: () => {
+            const at = stack.indexOf(k);
+            if (at >= 0) stack = stack.slice(0, at + 1);
+            else {
+              stack = ['main'];
+              if (k !== 'main') stack.push(k);
+            }
+            note = null;
+            render();
+          },
+        }),
+      ),
+    );
+    tabsKey = sig;
+  }
+  for (const b of [...track.children]) b.className = 'tab' + (b.dataset.k === key ? ' active' : '');
+}
+
+// ---------- row icons (console-menu style) ----------
+const ICONS = {
+  Connection: '🔗',
+  'Vehicle Spawner': '🚗',
+  Vehicle: '🚗',
+  Player: '👤',
+  Weapons: '🔫',
+  World: '🌍',
+  Money: '💰',
+  Log: '📋',
+  Health: '❤️',
+  'Wanted level': '⭐',
+  'Ped Models': '🧍',
+  'Invincible + stamina': '🛡️',
+  'Disable motion blur': '💨',
+  'LOD scale': '👁️',
+  'Weather (XOM-safe)': '☁️',
+  'Frame time target (Experimental)': '⏱️',
+  'Frame lock (refresh pacing)': '🔒',
+  'Cash (wallet)': '💵',
+  'Home stash': '🏠',
+  'Give weapon': '🎯',
+  'Freeze time': '⏸️',
+  'Set time': '🕒',
+  'Clock speed': '⏩',
+  Search: '🔍',
+  'Search weapons': '🔍',
+  Game: '🎮',
+  Debugger: '🛠️',
+  Firmware: '⚙️',
+  Menu: '📱',
+  Disconnect: '⏏️',
+};
+const iconFor = (r) => (r.kind === 'header' ? '' : ICONS[r.label] || (r.kind === 'info' ? '•' : '▸'));
+
 // ---------- draw ----------
-const selectable = (r) => r.kind !== 'info' && r.kind !== 'log';
+const selectable = (r) => r.kind !== 'info' && r.kind !== 'log' && r.kind !== 'header';
 function clampCursor(id) {
   let i = cursor.get(id) ?? items.findIndex(selectable);
   if (i < 0 || i >= items.length || !selectable(items[i])) i = items.findIndex(selectable);
@@ -504,8 +680,8 @@ function fieldRow(id, r, i) {
       inputmode: r.mode || 'text',
       autocomplete: 'off',
       spellcheck: 'false',
-      placeholder: r.placeholder || '',
-      'aria-label': r.label,
+      placeholder: t(r.placeholder || ''),
+      'aria-label': t(r.label),
       'data-key': r.key,
     });
     inp.value = fields.get(r.key) ?? '';
@@ -527,7 +703,7 @@ function fieldRow(id, r, i) {
         row._r.dis ? need() : row._r.run();
       }
     });
-    if (r.go) row.append(el('button', { class: 'go', type: 'button', text: r.go, onclick: () => row._r.run() }));
+    if (r.go) row.append(el('button', { class: 'go', type: 'button', text: t(r.go), onclick: () => row._r.run() }));
   }
   row._r = r;
   row.dataset.i = i;
@@ -541,6 +717,7 @@ function drawRows(id, cur) {
   const want = items.map((r, i) => {
     if (r.kind === 'log') return el('pre', { class: 'logtext', text: logText || 'Nothing yet.' });
     if (r.kind === 'field') return fieldRow(id, r, i);
+    if (r.kind === 'header') return el('div', { class: 'sec', text: t(r.label) });
     const row = el(
       r.kind === 'info' ? 'div' : 'button',
       {
@@ -557,8 +734,9 @@ function drawRows(id, cur) {
         tabindex: '-1',
         'data-i': i,
       },
-      el('span', { class: 'label', text: r.label }),
-      el('span', { class: 'val ' + (r.cls || ''), text: r.val || '' }),
+      el('span', { class: 'ico', text: iconFor(r), 'aria-hidden': 'true' }),
+      el('span', { class: 'label', text: t(r.label) }),
+      el('span', { class: 'val ' + (r.cls || ''), text: tval(r.val || '') }),
     );
     if (r.kind !== 'info') row.addEventListener('click', () => activate(i));
     return row;
@@ -589,13 +767,13 @@ function drawSpawnBar(cid) {
     disabled: !canAct() || !v || running,
     text: running
       ? ped
-        ? 'Working…'
-        : 'Spawning…'
+        ? t('Working…')
+        : t('Spawning…')
       : v
-        ? `${verb} ${vehName(v)}`
+        ? `${t(verb)} ${vehName(v)}`
         : ped
-          ? 'Pick a model'
-          : 'Pick a vehicle',
+          ? t('Pick a model')
+          : t('Pick a vehicle'),
   });
   btn.addEventListener('click', () => {
     if (!v) return;
@@ -617,7 +795,7 @@ function drawSpawnBar(cid) {
   if (running)
     res = {
       kind: '',
-      text: `${ped && sp.phase === 'spawning' ? 'Creating' : PHASE[sp.phase] || ''}: ${sp.display}${sp.phase === 'loading' ? ` · ${(sp.ms / 1000).toFixed(1)} s` : ''}`,
+      text: `${ped && sp.phase === 'spawning' ? t('Creating') : t(PHASE[sp.phase] || '')}: ${sp.display}${sp.phase === 'loading' ? ` · ${(sp.ms / 1000).toFixed(1)} s` : ''}`,
     };
   else if (mine && sp.result !== 'none') {
     const kind =
@@ -628,7 +806,7 @@ function drawSpawnBar(cid) {
           : 'bad';
     const table = ped ? { ...RESULT, ...PED_RESULT } : RESULT;
     res = { kind, text: (table[sp.result] || table.error)(sp.display, Math.round((sp.timeout || 6000) / 1000)) };
-  } else if (!state.connected) res = { kind: 'warn', text: 'Connect first.' };
+  } else if (!state.connected) res = { kind: 'warn', text: t('Connect first.') };
   if (res)
     box.append(
       el('p', { class: 'result ' + res.kind, id: 'result', role: 'status', 'aria-live': 'polite', text: res.text }),
@@ -638,7 +816,7 @@ function drawSpawnBar(cid) {
 function render() {
   const dot = $('dot');
   if (!state) {
-    $('conn-text').textContent = reachable ? 'Loading…' : 'Menu not reachable';
+    $('conn-text').textContent = reachable ? t('Loading…') : t('Menu not reachable');
     dot.className = 'dot' + (reachable ? '' : ' bad');
     return;
   }
@@ -647,24 +825,25 @@ function render() {
     bad = on && state.game.verified < 0;
   dot.className = 'dot' + (!reachable ? ' bad' : busy ? ' busy' : bad ? ' bad' : on ? ' on' : '');
   $('conn-text').textContent = !reachable
-    ? 'Menu not reachable'
+    ? t('Menu not reachable')
     : busy
-      ? 'Working…'
+      ? t('Working…')
       : bad
-        ? 'Unsupported game version · everything is blocked'
+        ? t('Unsupported game version · everything is blocked')
         : on
-          ? 'Connected · game running'
-          : 'Not connected';
+          ? t('Connected · game running')
+          : t('Not connected');
 
   const id = stack[stack.length - 1];
   const menu = currentMenu();
   items = menu.rows;
   const cur = clampCursor(id);
-  $('title').textContent = menu.title;
+  $('title').textContent = ttitle(menu.title);
   $('back').hidden = stack.length < 2;
   const total = items.filter(selectable).length,
     pos = items.slice(0, cur + 1).filter(selectable).length;
   $('count').textContent = total && id !== 'log' ? `${pos} / ${total}` : '';
+  syncTabs(id);
 
   const sig =
     id +
@@ -692,7 +871,7 @@ function render() {
   const desc = $('desc');
   const show = note || { kind: '', text: (r && r.desc) || menu.desc || NOTE };
   desc.className = 'desc ' + (show.kind || '');
-  desc.textContent = show.text;
+  desc.textContent = t(show.text);
 }
 
 // ---------- keyboard ----------
@@ -769,6 +948,29 @@ async function poll() {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) poll();
 });
+
+// Theme switch: Vice sunset (default) / Leonida blue. The button only exists on the real page.
+const themeBtn = $('theme');
+function applyTheme(mode) {
+  if (document.documentElement && document.documentElement.setAttribute) {
+    document.documentElement.setAttribute('data-theme', mode === 'blue' ? 'blue' : 'sunset');
+  }
+  if (themeBtn) themeBtn.textContent = mode === 'blue' ? '☀' : '◐';
+}
+if (themeBtn) {
+  let theme = store.get('theme', 'sunset');
+  applyTheme(theme);
+  themeBtn.addEventListener('click', () => {
+    theme = theme === 'blue' ? 'sunset' : 'blue';
+    store.set('theme', theme);
+    applyTheme(theme);
+  });
+}
+
+// Language picker button (opens the Language menu); the button only exists on the real page.
+const langBtn = $('lang');
+if (langBtn) langBtn.addEventListener('click', () => open('lang'));
+applyLang();
 
 // A service worker only registers on a secure origin (https or localhost). Over plain http on the
 // console's IP the page still works; it just cannot be cached for offline start.

@@ -16,6 +16,7 @@ asset_\name\()_end:
     asset defs_weapons, "defs/weapons.json"
     asset defs_peds,    "defs/ped_spawner.json"
     asset index_html,   "web/index.html"
+    asset i18n_js,      "web/i18n.js"
     asset app_js,       "web/app.js"
     asset style_css,    "web/style.css"
     asset manifest,     "web/manifest.webmanifest"
