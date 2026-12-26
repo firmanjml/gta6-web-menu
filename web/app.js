@@ -470,6 +470,61 @@ function currentMenu() {
   return menuMain();
 }
 
+// ---------- category tabs (GTA VI settings style strip) ----------
+// Guarded: a page without the #tabs element (e.g. the DOM stand-in used by tests) simply skips it.
+let tabsKey = '';
+function tabTargets() {
+  const list = [['main', 'Main']];
+  for (const cat of CAT_ORDER) {
+    if (state && state.cards.some((c) => c.cat === cat && c.type !== 'vspawn')) list.push(['cat:' + cat, cat]);
+  }
+  return list;
+}
+function tabKey(id) {
+  if (!state || id === 'main' || id === 'conn' || id === 'log') return 'main';
+  if (id.startsWith('cat:')) return id;
+  if (id.startsWith('card:')) {
+    const c = state.cards.find((x) => x.id === id.slice(5));
+    return c ? 'cat:' + c.cat : 'main';
+  }
+  if (id.startsWith('spawn:')) {
+    const c = state.cards.find((x) => x.id === id.slice(6));
+    return c ? 'cat:' + c.cat : 'main';
+  }
+  return 'main';
+}
+function syncTabs(id) {
+  const track = $('tab-track');
+  if (!track || !state) return;
+  const tabs = tabTargets(),
+    key = tabKey(id),
+    sig = tabs.map((t) => t[0]).join('|');
+  if (sig !== tabsKey) {
+    track.replaceChildren(
+      ...tabs.map(([k, label]) =>
+        el('button', {
+          class: 'tab',
+          type: 'button',
+          text: label,
+          'data-k': k,
+          onclick: () => {
+            const at = stack.indexOf(k);
+            if (at >= 0) stack = stack.slice(0, at + 1);
+            else {
+              stack = ['main'];
+              if (k !== 'main') stack.push(k);
+            }
+            note = null;
+            render();
+          },
+        }),
+      ),
+    );
+    tabsKey = sig;
+  }
+  for (const b of [...track.children]) b.className = 'tab' + (b.dataset.k === key ? ' active' : '');
+}
+
 // ---------- draw ----------
 const selectable = (r) => r.kind !== 'info' && r.kind !== 'log';
 function clampCursor(id) {
@@ -665,6 +720,7 @@ function render() {
   const total = items.filter(selectable).length,
     pos = items.slice(0, cur + 1).filter(selectable).length;
   $('count').textContent = total && id !== 'log' ? `${pos} / ${total}` : '';
+  syncTabs(id);
 
   const sig =
     id +

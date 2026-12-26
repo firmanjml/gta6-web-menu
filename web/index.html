@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" >
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GTA VI Web Menu</title>
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#4a1c63">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,11 +16,56 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+
+<!-- Miami sunset backdrop: purple-to-pink sky, glowing sun and palm silhouettes (pure decoration) -->
+<div class="scene" aria-hidden="true">
+  <svg class="palms" viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax slice" focusable="false">
+    <defs>
+      <path id="frond" d="M0 0 C 42 -44 116 -62 188 -30 C 150 -45 118 -50 94 -46 C 122 -36 152 -20 172 8 C 120 -18 68 -22 6 7 Z"/>
+      <g id="palm">
+        <path d="M -5 0 C 2 92 16 214 8 330 L 36 330 C 38 214 22 92 10 0 Z"/>
+        <use href="#frond" transform="rotate(-168)"/>
+        <use href="#frond" transform="rotate(-140) scale(0.95)"/>
+        <use href="#frond" transform="rotate(-112) scale(1.05)"/>
+        <use href="#frond" transform="rotate(-86) scale(0.96)"/>
+        <use href="#frond" transform="rotate(-58) scale(1.02)"/>
+        <use href="#frond" transform="rotate(-30) scale(0.97)"/>
+        <use href="#frond" transform="rotate(-4) scale(0.92)"/>
+        <use href="#frond" transform="rotate(24) scale(0.86)"/>
+        <use href="#frond" transform="rotate(-196) scale(0.78)"/>
+        <circle cx="-10" cy="12" r="11"/>
+        <circle cx="12" cy="14" r="10"/>
+      </g>
+      <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ff9ad5" stop-opacity="0"/>
+        <stop offset="1" stop-color="#2a0a3d" stop-opacity=".6"/>
+      </linearGradient>
+    </defs>
+    <rect width="1440" height="900" fill="url(#haze)"/>
+    <path class="hill" d="M0 760 C 260 700 520 730 780 760 C 1040 790 1260 742 1440 720 L1440 900 L0 900 Z"/>
+    <g class="palm p4"><use href="#palm" transform="translate(735 705) scale(0.56)"/></g>
+    <g class="palm p2"><use href="#palm" transform="translate(905 610) scale(0.82)"/></g>
+    <g class="palm p5"><use href="#palm" transform="translate(1260 690) scale(0.52)"/></g>
+    <g class="palm p3"><use href="#palm" transform="translate(1348 590) scale(0.96)"/></g>
+    <g class="palm p1"><use href="#palm" transform="translate(1130 505) scale(1.18)"/></g>
+  </svg>
+  <div class="sun"></div>
+</div>
+
 <main class="menu" id="menu">
   <header class="banner">
-    <h1>GTA VI Web Menu</h1>
+    <div class="brand">
+      <span class="brand-kicker">Grand Theft Auto</span>
+      <h1>VI <span>Web Menu</span></h1>
+    </div>
     <p class="banner-sub">Story mode · PS5</p>
   </header>
+
+  <nav class="tabs" id="tabs" aria-label="Categories">
+    <span class="bumper" aria-hidden="true">L1</span>
+    <div class="tab-track" id="tab-track"></div>
+    <span class="bumper" aria-hidden="true">R1</span>
+  </nav>
 
   <div class="crumb">
     <button id="back" class="back" type="button" aria-label="Back" hidden>‹</button>
@@ -32,7 +77,10 @@
 
   <footer class="foot">
     <div id="action" class="action" hidden></div>
-    <p id="desc" class="desc" role="status" aria-live="polite"></p>
+    <div class="desc-box">
+      <span class="desc-kicker">Details</span>
+      <p id="desc" class="desc" role="status" aria-live="polite"></p>
+    </div>
     <p class="status"><span class="dot" id="dot"></span><span id="conn-text">…</span></p>
   </footer>
 </main>
