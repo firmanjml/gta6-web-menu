@@ -31,7 +31,7 @@
 /* ---------- embedded files (src/assets.S) ---------- */
 
 #define ASSET(name) extern const unsigned char asset_##name[], asset_##name##_end[]
-ASSET(defs_main); ASSET(defs_spawner); ASSET(defs_peds); ASSET(defs_weapons);
+ASSET(defs_main); ASSET(defs_spawner); ASSET(defs_peds); ASSET(defs_weapons); ASSET(defs_0103);
 ASSET(index_html); ASSET(app_js); ASSET(style_css); ASSET(manifest); ASSET(sw_js);
 ASSET(icon_svg); ASSET(icon_192); ASSET(icon_512);
 #define FILE_ASSET(path, type, name) { path, type, asset_##name, asset_##name##_end }
@@ -313,10 +313,16 @@ static void card_json(SB *b, Mod *m) {
     sb_close(b, '}');
 }
 
+static Pack *active_pack(void) {
+    return g_npacks > 0 && g_active_pack >= 0 && g_active_pack < g_npacks ? &g_packs[g_active_pack] : NULL;
+}
+
 static char *build_cards(void) {
     SB b = {0};
+    Pack *ap = active_pack();
     sb_puts(&b, "[");
     for (int i = 0; i < g_nmods; i++) {
+        if (ap && g_mods[i].pack != ap) continue;
         if (jtrue(g_mods[i].node, "hidden")) continue;   /* used by other cards only */
         card_json(&b, &g_mods[i]);
         sb_puts(&b, ",");
@@ -328,10 +334,11 @@ static char *build_cards(void) {
 /* worker: swap in a fresh snapshot */
 static void publish(void) {
     char *cards = build_cards();
+    Pack *ap = active_pack();
     pthread_mutex_lock(&L);
     free(g_cards);
     g_cards = cards;
-    g_verified = g_npacks ? g_packs[0].verified : 0;
+    g_verified = ap ? ap->verified : 0;
     pthread_mutex_unlock(&L);
 }
 
@@ -348,6 +355,7 @@ typedef struct {
 static void lost_connection(void) {
     rpc_close();
     mods_session_reset();
+    g_active_pack = 0;
     pthread_mutex_lock(&L);
     g_pid = 0;
     pthread_mutex_unlock(&L);
@@ -384,7 +392,8 @@ static void do_connect(const char *host) {
         logf_("✗ Connection lost");
         return;
     }
-    uint32_t pid = rpc_find_pid(g_npacks ? g_packs[0].process : "eboot.bin");
+    Pack *first = active_pack();
+    uint32_t pid = rpc_find_pid(first ? first->process : "eboot.bin");
     pthread_mutex_lock(&L);
     snprintf(g_host, sizeof g_host, "%s", host);
     snprintf(g_ver, sizeof g_ver, "%s", ver);
@@ -399,8 +408,21 @@ static void do_connect(const char *host) {
     }
     if (brand[0]) logf_("✓ Connected (%s, firmware %d.%02d)", brand, fw / 100, fw % 100);
     else logf_("✓ Connected (ps5debug %s)", ver);
+    uint64_t exec_base = 0;
+    if (rpc_find_base(g_pid, &exec_base) == 0 && exec_base) {
+        logf_("  executable base: 0x%llX", (unsigned long long)exec_base);
+        mods_set_base(exec_base);
+    }
     pack_verify_all(g_pid);
-    if (g_npacks && g_packs[0].verified < 0) logf_("✗ Unsupported game version (needs %s)", g_packs[0].version);
+    g_active_pack = 0;
+    for (int i = 0; i < g_npacks; i++) {
+        if (g_packs[i].verified == 1 && !g_packs[i].scaffold) {
+            g_active_pack = i;
+            break;
+        }
+    }
+    Pack *ap = active_pack();
+    if (ap && ap->verified < 0) logf_("✗ Unsupported game version (needs %s)", ap->version);
     refresh_all();
 }
 
@@ -469,8 +491,11 @@ static Job *new_job(int kind) {
 }
 
 static int find_mod_index(const char *id) {
-    for (int i = 0; id && i < g_nmods; i++)
+    Pack *ap = active_pack();
+    for (int i = 0; id && i < g_nmods; i++) {
+        if (ap && g_mods[i].pack != ap) continue;
         if (!strcmp(g_mods[i].id, id)) return i;
+    }
     return -1;
 }
 
@@ -626,10 +651,24 @@ char *app_state_json(unsigned since) {
     sb_close(&b, '}');
     sb_puts(&b, ",");
 
+    Pack *ap = active_pack();
     sb_open(&b, "game", '{');
-    sb_kstr(&b, "id", g_npacks ? g_packs[0].id : "");
-    sb_kstr(&b, "version", g_npacks ? g_packs[0].version : "");
+    sb_kstr(&b, "id", ap ? ap->id : "");
+    sb_kstr(&b, "version", ap ? ap->version : "");
     sb_kint(&b, "verified", g_pid ? g_verified : 0);
+    sb_kstr(&b, "status", ap && ap->status ? ap->status : "");
+    sb_open(&b, "profiles", '[');
+    for (int i = 0; i < g_npacks; i++) {
+        sb_puts(&b, "{");
+        sb_kstr(&b, "id", g_packs[i].id);
+        sb_kstr(&b, "version", g_packs[i].version);
+        sb_kstr(&b, "status", g_packs[i].status ? g_packs[i].status : "verified");
+        sb_kint(&b, "verified", g_pid ? g_packs[i].verified : 0);
+        sb_kint(&b, "active", i == g_active_pack);
+        sb_close(&b, '}');
+        sb_puts(&b, ",");
+    }
+    sb_close(&b, ']');
     sb_close(&b, '}');
     sb_puts(&b, ",");
 
@@ -657,9 +696,11 @@ char *app_state_json(unsigned since) {
 /* the model lists of the spawn cards; fixed after load, so no lock is needed */
 char *app_vehicles_json(void) {
     SB b = {0};
+    Pack *ap = active_pack();
     sb_puts(&b, "[");
     for (int i = 0; i < g_nmods; i++) {
         const Mod *m = &g_mods[i];
+        if (ap && m->pack != ap) continue;
         if (m->type != MT_VSPAWN && m->type != MT_PSPAWN) continue;
         for (int k = 0; k < m->spawn.nmodel; k++) {
             const Model *v = &m->spawn.model[k];
@@ -702,12 +743,15 @@ void app_init(const char *platform, const char *default_host) {
 #endif
     mods_log = logf_;
     mods_progress = on_progress;
-    /* the first file defines the pack and most cards; the others add the cards with long model lists */
+    /* the first file defines the active default pack; the next three add cards with long model lists;
+     * additional profiles (such as the 01.003.001 scaffold) are registered separately. */
     load_def(asset_defs_main, asset_defs_main_end, "built-in");
     load_def(asset_defs_spawner, asset_defs_spawner_end, "vehicle-spawner");
     load_def(asset_defs_peds, asset_defs_peds_end, "ped-models");
     load_def(asset_defs_weapons, asset_defs_weapons_end, "weapons");
+    load_def(asset_defs_0103, asset_defs_0103_end, "profile-0103");
     publish();
     logf_("Build: %s. Weapons, ped models, nearby swap, wanted clear and cash redraw enabled.", APP_VERSION);
-    logf_("Ready: %d cards. ps5debug must be running and the game open, then press Connect.", g_nmods);
+    logf_("Ready: %d cards (%d build profiles). ps5debug must be running and the game open, then press Connect.",
+          g_nmods, g_npacks);
 }

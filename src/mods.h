@@ -20,11 +20,17 @@ enum { MT_CHECK, MT_LIST, MT_INVITEM, MT_NCALL, MT_VSPAWN, MT_PSPAWN };
 /* card states: not connected, off, on, some of the bytes written, read error, no readable state */
 enum { ST_NC, ST_OFF, ST_ON, ST_PARTIAL, ST_ERR, ST_NA };
 
+/* one relocated pointer check in .data.rel.ro (r--): reads 64-bit value at base+off, expects base+target */
+typedef struct {
+    uint64_t off, target;
+} PtrCheck;
+
 /* one memory patch: "on" bytes, and the "off" bytes that undo it (offb == NULL: nothing to undo) */
 typedef struct {
     uint64_t off;               /* relative to the pack's base */
     unsigned char *on, *offb;
     int len;
+    int oneshot;                /* 1 = game consumes/resets value itself; use raw write, skip verify/restore */
 } MemE;
 
 /* one step of an "ncall" option: a script native called through the mailbox, or a built-in ("special") */
@@ -56,16 +62,44 @@ enum { VS_NONE, VS_OK, VS_OK_UNCONFIRMED, VS_TIMEOUT, VS_UNKNOWN_MODEL, VS_NOT_I
 
 typedef struct { const char *model, *display, *group; uint64_t hash; } Model;
 
+/* per-pack feature capability flags (default PF_ALL when a profile omits "features") */
+enum {
+    PF_MEMORY      = 1u << 0,
+    PF_NATIVEHOOK  = 1u << 1,
+    PF_SCRIPT_HOOK = 1u << 2,
+    PF_STAMINA     = 1u << 3,
+    PF_MONEY       = 1u << 4,
+    PF_VSPAWN      = 1u << 5,
+    PF_PSPAWN      = 1u << 6,
+    PF_WEAPONS     = 1u << 7,
+    PF_WANTED      = 1u << 8,
+    PF_ALL         = 0x1FFu
+};
+
 #define MAX_CAVES 24
 
 typedef struct Pack {
     char file[260];
-    const char *name, *id, *version, *process;
+    const char *name, *id, *version, *process, *status;
     JNode *root;
     uint64_t base;
     MemE *verify;               /* bytes that identify the game build */
     int nverify;
+    PtrCheck *verify_ptrs;      /* relocated .data.rel.ro pointer checks (XOM-safe) */
+    int nverify_ptrs;
+    int xom;                    /* 1 = execute-only .text detected; .text writes blocked */
     int verified;               /* 0 = not checked, 1 = this build, -1 = another build */
+    int scaffold;               /* 1 = layout/profile scaffold without verified gameplay offsets */
+    uint32_t features;          /* PF_* bitmask */
+    int has_features;
+
+    /* optional image-relative segment bounds used to validate caves and scratch regions */
+    struct {
+        int has_text, has_relro, has_bss;
+        uint64_t text_end, text_cave_min, text_cave_max;
+        uint64_t relro_start, relro_end, pltgot, got_start, got_end;
+        uint64_t bss_start, bss_end, bss_scratch_min, bss_scratch_max;
+    } layout;
 
     /* native hook: the GOT slot that is redirected, its cave, the command mailbox, and the script-thread
      * hook site with its cave */
@@ -134,6 +168,7 @@ typedef struct Mod {
 
 extern Pack g_packs[32];
 extern int  g_npacks;
+extern int  g_active_pack;
 extern Mod *g_mods;
 extern int  g_nmods;
 extern void (*mods_log)(const char *fmt, ...);
@@ -143,6 +178,12 @@ int  mods_load_text(const char *text, const char *name);   /* returns the number
 void mods_free(void);
 /* forget what was verified in the game (hooks, stubs, signatures): call on connect and disconnect */
 void mods_session_reset(void);
+/* rebase all loaded packs to the process's runtime executable base (handles ASLR) */
+void mods_set_base(uint64_t base);
+
+int  pack_feature_on(const Pack *p, uint32_t flag);
+int  pack_layout_check_code(const Pack *p, uint64_t addr, uint32_t len);
+int  pack_layout_check_data(const Pack *p, uint64_t addr, uint32_t len);
 
 void pack_verify_all(uint32_t pid);
 void mod_refresh(Mod *m, uint32_t pid);

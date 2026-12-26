@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+jobs:
+  build-ps5:
+    name: PS5 ELF payload build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PS5 toolchain dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 make git python3
+
+      - name: Build and install ps5-payload-sdk (master, includes FW 14.42 support)
+        run: |
+          git clone --depth 1 https://github.com/ps5-payload-dev/sdk.git /tmp/ps5-payload-sdk-src
+          git -C /tmp/ps5-payload-sdk-src log -n 1 --oneline
+          sudo make -C /tmp/ps5-payload-sdk-src DESTDIR=/opt/ps5-payload-sdk install
+          rm -rf /tmp/ps5-payload-sdk-src
+
+      - name: Build PS5 payload
+        run: make ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+
+      - name: Upload PS5 payload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta6-web-menu-elf
+          path: dist/gta6-web-menu.elf
+          if-no-files-found: error

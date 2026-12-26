@@ -1,0 +1,270 @@
+{
+ "name": "Grand Theft Auto VI",
+ "id": "PPSA38500",
+ "version": "01.003.001",
+ "process": "eboot.bin",
+ "status": "beta",
+ "title_ids": [
+  "PPSA38500",
+  "PPSA01547"
+ ],
+ "credits": [
+  "HSgod (github.com/HSgod/ViceTuner)"
+ ],
+ "base": "400000",
+ "layout": {
+  "_about": "Verified public 01.003.001 eboot.bin segment and scratch layout ranges from ViceTuner/src/core/build_profile.c (Profile 1). Image-relative offsets (dynamically rebased at runtime via CMD_PROC_MAPS to handle ASLR).",
+  "text_end": "8EC92CC",
+  "text_cave_min": "8EC9300",
+  "text_cave_max": "8ECC000",
+  "relro_start": "9E28000",
+  "relro_end": "A34C000",
+  "pltgot": "A346108",
+  "got_start": "A346000",
+  "got_end": "A348000",
+  "bss_start": "A34C000",
+  "bss_end": "E6E1DA8",
+  "bss_scratch_min": "DA24000",
+  "bss_scratch_max": "DBA3D94"
+ },
+ "features": {
+  "memory_patches": true,
+  "nativehook": false,
+  "script_hook": false,
+  "stamina": false,
+  "money": false,
+  "vehicle_spawner": false,
+  "ped_spawner": false,
+  "weapons": false,
+  "wanted": false
+ },
+ "verify": [
+  {
+   "offset": "9A09480",
+   "bytes": "0000004000002041000000000000803F",
+   "note": ".rodata constants (2.0f, 10.0f, 0.0f, 1.0f) from ViceTuner vt_antidowngrade.c; readable under retail XOM"
+  },
+  {
+   "offset": "9D29D20",
+   "bytes": "0000803F0000803F0000803F0000803F0000803F0000803F0000803F0000803F",
+   "note": "32B-aligned 1.0f x8 vector in .rodata from ViceTuner vt_antidowngrade.c; readable under retail XOM"
+  },
+  {
+   "offset": "9DA7924",
+   "bytes": "36E532EB0AD7633F0400000001000000",
+   "note": "Timecycle JOAAT table start in .rodata from ViceTuner vt_timecycle.c; readable under retail XOM"
+  }
+ ],
+ "verify_ptrs": [
+  {
+   "offset": "A2A8638",
+   "target": "61F9980",
+   "note": "taa2u_exec vtable slot in .data.rel.ro (r--), verified from ViceTuner build_profile.c (Profile 1)"
+  },
+  {
+   "offset": "A2A8598",
+   "target": "61F5780",
+   "note": "pssr_exec vtable slot in .data.rel.ro (r--), verified from ViceTuner build_profile.c (Profile 1)"
+  }
+ ],
+ "mods": [
+  {
+   "id": "gta6_0103_motion_blur",
+   "name": "Disable motion blur",
+   "type": "checkbox",
+   "category": "World",
+   "description": "Clears g_motion_blur (0xC546A5C, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
+   "hint_en": "Turns motion blur off (On = blur disabled, Off = default blur on). Safe data-only toggle.",
+   "memory": [
+    {
+     "offset": "C546A5C",
+     "on": "00000000",
+     "off": "01000000"
+    }
+   ]
+  },
+  {
+   "id": "gta6_0103_lod_scale",
+   "name": "LOD scale",
+   "type": "list",
+   "category": "World",
+   "description": "Sets g_lod_scale float32 (0xD6B2348, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
+   "hint_en": "Adjusts world detail distance scale. Safe data-only option.",
+   "options": [
+    {
+     "name": "Lower (0.75x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000403F",
+       "off": "0000803F"
+      }
+     ]
+    },
+    {
+     "name": "Default (1.0x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000803F",
+       "off": "0000803F"
+      }
+     ]
+    },
+    {
+     "name": "Higher (1.5x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000C03F",
+       "off": "0000803F"
+      }
+     ]
+    },
+    {
+     "name": "Ultra (2.0x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "00000040",
+       "off": "0000803F"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gta6_0103_weather",
+   "name": "Weather (XOM-safe)",
+   "type": "list",
+   "category": "World",
+   "description": "Writes the base weather index to g_force_weather (0xD6B2770 = weather_state + 0x20, matched via the live 168-entry table at 0xD6B2478). Game applies it immediately and resets to -1. Pure RW data write, XOM-safe.",
+   "hint_en": "Sets the weather immediately (Sunny, Rain, Thunderstorm, Hurricane, Sandstorm...). Safe data-only write.",
+   "options": [
+    {
+     "name": "Sunny",
+     "memory": [{ "offset": "D6B2770", "on": "01000000", "oneshot": true }]
+    },
+    {
+     "name": "Misty",
+     "memory": [{ "offset": "D6B2770", "on": "02000000", "oneshot": true }]
+    },
+    {
+     "name": "Fog",
+     "memory": [{ "offset": "D6B2770", "on": "03000000", "oneshot": true }]
+    },
+    {
+     "name": "Clouds",
+     "memory": [{ "offset": "D6B2770", "on": "04000000", "oneshot": true }]
+    },
+    {
+     "name": "Overcast",
+     "memory": [{ "offset": "D6B2770", "on": "05000000", "oneshot": true }]
+    },
+    {
+     "name": "Overcast dark",
+     "memory": [{ "offset": "D6B2770", "on": "06000000", "oneshot": true }]
+    },
+    {
+     "name": "Drizzle",
+     "memory": [{ "offset": "D6B2770", "on": "07000000", "oneshot": true }]
+    },
+    {
+     "name": "Rain",
+     "memory": [{ "offset": "D6B2770", "on": "08000000", "oneshot": true }]
+    },
+    {
+     "name": "Thunder",
+     "memory": [{ "offset": "D6B2770", "on": "09000000", "oneshot": true }]
+    },
+    {
+     "name": "Thunderstorm",
+     "memory": [{ "offset": "D6B2770", "on": "0A000000", "oneshot": true }]
+    },
+    {
+     "name": "Hurricane",
+     "memory": [{ "offset": "D6B2770", "on": "0B000000", "oneshot": true }]
+    },
+    {
+     "name": "Shower",
+     "memory": [{ "offset": "D6B2770", "on": "0C000000", "oneshot": true }]
+    },
+    {
+     "name": "Sandstorm",
+     "memory": [{ "offset": "D6B2770", "on": "0E000000", "oneshot": true }]
+    }
+   ]
+  },
+  {
+   "id": "gta6_0103_frame_time",
+   "name": "Frame time target (Experimental)",
+   "type": "list",
+   "category": "World",
+   "description": "Sets g_min_frame_sec (0xAB01FDC), g_target_frame_sec (0xAB01FE0), and g_target_frametime_us (0xE2DA8A0) from ViceTuner build_profile.c. Pure RW data writes, read-back verified, XOM-safe.",
+   "hint_en": "Sets the game's frame-time target (30, 40, or 60 FPS). Works standalone in XOM Data-Only mode.",
+   "options": [
+    {
+     "name": "30 FPS (default)",
+     "memory": [
+      {
+       "offset": "AB01FDC",
+       "on": "8988083D",
+       "off": "8988083D"
+      },
+      {
+       "offset": "AB01FE0",
+       "on": "8988083D",
+       "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "35820000",
+       "off": "35820000"
+      }
+     ]
+    },
+    {
+     "name": "40 FPS",
+     "memory": [
+      {
+       "offset": "AB01FDC",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "AB01FE0",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "A8610000",
+       "off": "35820000"
+      }
+     ]
+    },
+    {
+     "name": "60 FPS",
+     "memory": [
+      {
+       "offset": "AB01FDC",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "AB01FE0",
+       "on": "3EC3AE39",
+       "off": "8988083D"
+      },
+      {
+       "offset": "E2DA8A0",
+       "on": "1A410000",
+       "off": "35820000"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "_notes": "Beta 01.003.001 profile (XOM-safe): verify[] uses immutable .rodata fingerprints readable on retail PS5 FW 14.42 (where .text is execute-only and eboot.bin uses ASLR). Only read-back-verified RW data/BSS toggles are enabled. Code-cave .text cheats (e.g. HEN-Cheats-Collection) and native-hook features remain gated off because retail XOM prevents reading back .text bytes."
+}
