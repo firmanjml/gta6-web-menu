@@ -13,13 +13,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install PS5 toolchain dependencies
-        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 llvm-18 make wget unzip
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang-18 lld-18 llvm-18 make git python3
 
-      - name: Download ps5-payload-sdk
+      - name: Build and install ps5-payload-sdk (master, includes FW 14.42 support)
         run: |
-          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip -O /tmp/ps5-payload-sdk.zip
-          sudo unzip -q -d /opt /tmp/ps5-payload-sdk.zip
-          rm /tmp/ps5-payload-sdk.zip
+          git clone --depth 1 https://github.com/ps5-payload-dev/sdk.git /tmp/ps5-payload-sdk-src
+          git -C /tmp/ps5-payload-sdk-src log -n 1 --oneline
+          sudo make -C /tmp/ps5-payload-sdk-src DESTDIR=/opt/ps5-payload-sdk install
+          rm -rf /tmp/ps5-payload-sdk-src
 
       - name: Build PS5 payload
         run: make ps5 PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
