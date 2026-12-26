@@ -1,4 +1,4 @@
-// Static checks for multi-profile build definitions and the 01.003.001 scaffold (no console needed).
+// Static checks for multi-profile build definitions and the 01.003.001 beta profile (no console needed).
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -43,17 +43,17 @@ test('01.002.001 profile and extension files remain intact and scoped to 01.002.
   }
 });
 
-test('01.003.001 profile is strictly scaffolded with all features gated off', () => {
-  assert.equal(p0103.status, 'scaffold');
-  assert.deepEqual(p0103.verify, [], 'scaffold must not ship unverified build-check bytes');
-  assert.deepEqual(p0103.mods, [], 'scaffold must not ship unverified gameplay cards');
-  assert.equal(p0103.nativehook, undefined, 'scaffold must not define unverified hook addresses');
-  assert.equal(p0103.cash_refresh, undefined, 'scaffold must not define unverified cash refresh addresses');
+test('01.003.001 beta profile enables memory patches only and keeps native-hook features gated off', () => {
+  assert.equal(p0103.status, 'beta');
+  assert.ok(p0103.verify.length >= 8, 'beta profile must carry strict original-byte fingerprints');
+  assert.ok(p0103.mods.length >= 20, 'beta profile must expose the mapped memory-patch mods');
+  assert.equal(p0103.nativehook, undefined, 'beta profile must not define unverified nativehook addresses');
+  assert.equal(p0103.cash_refresh, undefined, 'beta profile must not define unverified cash refresh addresses');
   assert.ok(Array.isArray(p0103.title_ids) && p0103.title_ids.includes('PPSA38500'));
   assert.ok(p0103.title_ids.includes('PPSA01547'));
 
-  const expectedFeatures = [
-    'memory_patches',
+  assert.equal(p0103.features.memory_patches, true);
+  const gatedOff = [
     'nativehook',
     'script_hook',
     'stamina',
@@ -63,9 +63,9 @@ test('01.003.001 profile is strictly scaffolded with all features gated off', ()
     'weapons',
     'wanted',
   ];
-  assert.deepEqual(Object.keys(p0103.features).sort(), [...expectedFeatures].sort());
-  for (const key of expectedFeatures) {
-    assert.equal(p0103.features[key], false, `feature ${key} must be false in scaffold`);
+  assert.deepEqual(Object.keys(p0103.features).sort(), ['memory_patches', ...gatedOff].sort());
+  for (const key of gatedOff) {
+    assert.equal(p0103.features[key], false, `feature ${key} must stay false until native offsets are verified`);
   }
 });
 
@@ -101,9 +101,63 @@ test('01.003.001 layout bounds are valid, non-overlapping, and match ViceTuner p
   assert.ok(relroStart <= gotStart && gotStart < gotEnd && gotEnd <= relroEnd);
   assert.ok(gotStart <= pltgot && pltgot < gotEnd);
   assert.ok(relroEnd <= bssStart && bssStart <= scratchMin && scratchMin < scratchMax && scratchMax <= bssEnd);
-  // Cave holds at least 8 KiB for future stubs/hooks; scratch holds at least 1 MiB.
   assert.ok(caveMax - caveMin >= 0x2000n);
   assert.ok(scratchMax - scratchMin >= 0x100000n);
+});
+
+test('01.003.001 mods are checkbox-only, non-overlapping, cave-safe, and match verify[] bytes', () => {
+  const caveMin = hex(p0103.layout.text_cave_min);
+  const caveMax = hex(p0103.layout.text_cave_max);
+  const modIds = new Set();
+  const origByOff = new Map();
+  const ranges = [];
+
+  for (const m of p0103.mods) {
+    assert.ok(!modIds.has(m.id), `duplicate 01.003.001 mod id: ${m.id}`);
+    modIds.add(m.id);
+    assert.equal(m.type, 'checkbox', `${m.id} must be a checkbox memory patch`);
+    assert.ok(Array.isArray(m.memory) && m.memory.length > 0, `${m.id} must have memory entries`);
+    assert.ok(!p0102.mods.some((old) => old.id === m.id), `${m.id} must not collide with a 01.002.001 mod id`);
+
+    for (const e of m.memory) {
+      assert.match(e.offset, /^[0-9A-F]+$/);
+      assert.match(e.on, /^([0-9A-F]{2})+$/);
+      assert.match(e.off, /^([0-9A-F]{2})+$/);
+      assert.equal(e.on.length, e.off.length, `${m.id} @ ${e.offset} on/off length mismatch`);
+      const len = BigInt(e.on.length / 2);
+      assert.ok(len <= 2048n, `${m.id} @ ${e.offset} exceeds mods.c 2048-byte buffer`);
+      const addr = hex(e.offset);
+
+      // Every code cave must stay strictly inside ViceTuner's 01.003.001 .text tail cave and zero out on off.
+      if (addr >= 0x8ec9000n && addr < 0x8ed0000n) {
+        assert.ok(
+          addr >= caveMin && addr + len <= caveMax,
+          `${m.id} cave @ 0x${e.offset} escapes 0x8EC9300..0x8ECC000`,
+        );
+        assert.match(e.off, /^0+$/, `${m.id} cave @ 0x${e.offset} must restore to zeros`);
+      }
+      // Flag bytes live in the documented Master Code RW .bss tail range.
+      if (addr >= 0xe6e0000n) {
+        assert.ok(addr >= 0xe6e2020n && addr + len <= 0xe6e2103n, `${m.id} flag @ 0x${e.offset} out of range`);
+      }
+
+      origByOff.set(e.offset, e.off);
+      ranges.push([`${m.id}@${e.offset}`, addr, addr + len]);
+    }
+  }
+
+  for (let i = 0; i < ranges.length; i++) {
+    const [n1, a1, b1] = ranges[i];
+    for (let j = i + 1; j < ranges.length; j++) {
+      const [n2, a2, b2] = ranges[j];
+      assert.ok(b1 <= a2 || b2 <= a1, `overlap between ${n1} and ${n2}`);
+    }
+  }
+
+  for (const v of p0103.verify) {
+    assert.ok(origByOff.has(v.offset), `verify site ${v.offset} must correspond to a 01.003.001 patch`);
+    assert.equal(v.bytes, origByOff.get(v.offset), `verify bytes mismatch for ${v.offset}`);
+  }
 });
 
 test('01.002.001 cave, mailbox, and GOT addresses fall outside 01.003.001 bounds', () => {
@@ -117,7 +171,6 @@ test('01.002.001 cave, mailbox, and GOT addresses fall outside 01.003.001 bounds
 
   const inRange = (addr, len, lo, hi) => addr >= lo && addr + len <= hi;
 
-  // All 01.002.001 code caves sit past 01.003.001's .text tail cave.
   const oldCaves = [
     ['pad cave', hex(p0102.nativehook.cave), 85n],
     ['script cave', hex(p0102.nativehook.script_cave), 91n],
