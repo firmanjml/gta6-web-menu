@@ -105,6 +105,7 @@ static int parse_mem(JNode *arr, MemE **out, int *n) {
         }
         m[i].off = parse_hex_u64(offset);
         m[i].len = parse_hex_bytes(on, &m[i].on);
+        m[i].oneshot = json_true(e, "oneshot");
         int off_len = parse_hex_bytes(json_str(e, "off", NULL), &m[i].offb);
         if (m[i].len <= 0 || off_len < 0 || (off_len && off_len != m[i].len)) {
             mods_log("  ! memory entry %d (offset %s): bad hex or on/off length mismatch", i, offset);
@@ -611,13 +612,15 @@ static int write_entries(Pack *p, const MemE *m, int n, uint32_t pid) {
             mods_log("  = 0x%llX already set (%d bytes)", (unsigned long long)addr, m[i].len);
             continue;
         }
-        int r = rpc_write_verified(pid, addr, m[i].on, m[i].len);
+        int r = m[i].oneshot ? rpc_write_raw(pid, addr, m[i].on, m[i].len)
+                             : rpc_write_verified(pid, addr, m[i].on, m[i].len);
         if (r != 0) {
             mods_log("  ✗ write 0x%llX (%d bytes) %s - stopped, later entries NOT written", (unsigned long long)addr,
                      m[i].len, r == -2 ? "verify mismatch" : "failed");
             return -1;
         }
-        mods_log("  ✓ 0x%llX ← %d bytes (verified)", (unsigned long long)addr, m[i].len);
+        mods_log(m[i].oneshot ? "  ✓ 0x%llX ← %d bytes (one-shot)" : "  ✓ 0x%llX ← %d bytes (verified)",
+                 (unsigned long long)addr, m[i].len);
     }
     return 0;
 }
@@ -626,7 +629,7 @@ static int write_entries(Pack *p, const MemE *m, int n, uint32_t pid) {
 static int restore_entries(Pack *p, const MemE *m, int n, uint32_t pid, int only_if_on) {
     unsigned char buf[2048];
     for (int i = n - 1; i >= 0; i--) {
-        if (!m[i].offb || !memcmp(m[i].on, m[i].offb, m[i].len)) continue;   /* nothing to undo */
+        if (m[i].oneshot || !m[i].offb || !memcmp(m[i].on, m[i].offb, m[i].len)) continue;   /* nothing to undo */
         if (p->xom && is_text_offset(p, m[i].off)) {
             mods_log("  ✗ restore 0x%llX blocked (execute-only .text / XOM data-only mode)",
                      (unsigned long long)(p->base + m[i].off));

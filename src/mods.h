@@ -30,6 +30,7 @@ typedef struct {
     uint64_t off;               /* relative to the pack's base */
     unsigned char *on, *offb;
     int len;
+    int oneshot;                /* 1 = game consumes/resets value itself; use raw write, skip verify/restore */
 } MemE;
 
 /* one step of an "ncall" option: a script native called through the mailbox, or a built-in ("special") */

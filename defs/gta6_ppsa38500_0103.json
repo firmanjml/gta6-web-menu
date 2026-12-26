@@ -134,6 +134,68 @@
    ]
   },
   {
+   "id": "gta6_0103_weather",
+   "name": "Weather (XOM-safe)",
+   "type": "list",
+   "category": "World",
+   "description": "Writes the base weather index to g_force_weather (0xD6B2770 = weather_state + 0x20, matched via the live 168-entry table at 0xD6B2478). Game applies it immediately and resets to -1. Pure RW data write, XOM-safe.",
+   "hint_en": "Sets the weather immediately (Sunny, Rain, Thunderstorm, Hurricane, Sandstorm...). Safe data-only write.",
+   "options": [
+    {
+     "name": "Sunny",
+     "memory": [{ "offset": "D6B2770", "on": "01000000", "oneshot": true }]
+    },
+    {
+     "name": "Misty",
+     "memory": [{ "offset": "D6B2770", "on": "02000000", "oneshot": true }]
+    },
+    {
+     "name": "Fog",
+     "memory": [{ "offset": "D6B2770", "on": "03000000", "oneshot": true }]
+    },
+    {
+     "name": "Clouds",
+     "memory": [{ "offset": "D6B2770", "on": "04000000", "oneshot": true }]
+    },
+    {
+     "name": "Overcast",
+     "memory": [{ "offset": "D6B2770", "on": "05000000", "oneshot": true }]
+    },
+    {
+     "name": "Overcast dark",
+     "memory": [{ "offset": "D6B2770", "on": "06000000", "oneshot": true }]
+    },
+    {
+     "name": "Drizzle",
+     "memory": [{ "offset": "D6B2770", "on": "07000000", "oneshot": true }]
+    },
+    {
+     "name": "Rain",
+     "memory": [{ "offset": "D6B2770", "on": "08000000", "oneshot": true }]
+    },
+    {
+     "name": "Thunder",
+     "memory": [{ "offset": "D6B2770", "on": "09000000", "oneshot": true }]
+    },
+    {
+     "name": "Thunderstorm",
+     "memory": [{ "offset": "D6B2770", "on": "0A000000", "oneshot": true }]
+    },
+    {
+     "name": "Hurricane",
+     "memory": [{ "offset": "D6B2770", "on": "0B000000", "oneshot": true }]
+    },
+    {
+     "name": "Shower",
+     "memory": [{ "offset": "D6B2770", "on": "0C000000", "oneshot": true }]
+    },
+    {
+     "name": "Sandstorm",
+     "memory": [{ "offset": "D6B2770", "on": "0E000000", "oneshot": true }]
+    }
+   ]
+  },
+  {
    "id": "gta6_0103_frame_time",
    "name": "Frame time target (Experimental)",
    "type": "list",
