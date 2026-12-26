@@ -28,6 +28,7 @@
 #define CMD_PROC_LIST  0xBDAA0001
 #define CMD_PROC_READ  0xBDAA0002
 #define CMD_PROC_WRITE 0xBDAA0003
+#define CMD_PROC_MAPS  0xBDAA0004
 #define CMD_SUCCESS    0x80000000
 
 #define WRITE_CHUNK 0x100
@@ -40,6 +41,7 @@
 #pragma pack(push, 1)
 typedef struct { uint32_t magic, cmd, datalen; } cmd_packet;
 typedef struct { char name[32]; uint32_t pid; } proc_entry;
+typedef struct { char name[32]; uint64_t start, end, offset; uint16_t prot; } proc_map_entry;
 typedef struct { uint32_t pid; uint64_t addr; uint32_t len; } rw_req;
 #pragma pack(pop)
 
@@ -193,6 +195,24 @@ uint32_t rpc_find_pid(const char *name) {
         if (!pid && strcmp(e.name, name) == 0) pid = e.pid;
     }
     return pid;
+}
+
+int rpc_find_base(uint32_t pid, uint64_t *base_out) {
+    *base_out = 0;
+    if (send_cmd(CMD_PROC_MAPS, &pid, 4) != 0) return -1;
+    if (read_status() != CMD_SUCCESS) return -1;
+    uint32_t count = 0;
+    if (recv_all(&count, 4) != 4 || count == 0 || count > 65536) return -1;
+    uint64_t found = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        proc_map_entry e;
+        if (recv_all(&e, sizeof e) != sizeof e) return -1;
+        e.name[31] = 0;
+        if (!found && strcmp(e.name, "executable") == 0 && e.start != 0) found = e.start;
+    }
+    if (!found) return -1;
+    *base_out = found;
+    return 0;
 }
 
 int rpc_read(uint32_t pid, uint64_t addr, void *out, uint32_t len) {

@@ -408,6 +408,11 @@ static void do_connect(const char *host) {
     }
     if (brand[0]) logf_("✓ Connected (%s, firmware %d.%02d)", brand, fw / 100, fw % 100);
     else logf_("✓ Connected (ps5debug %s)", ver);
+    uint64_t exec_base = 0;
+    if (rpc_find_base(g_pid, &exec_base) == 0 && exec_base) {
+        logf_("  executable base: 0x%llX", (unsigned long long)exec_base);
+        mods_set_base(exec_base);
+    }
     pack_verify_all(g_pid);
     g_active_pack = 0;
     for (int i = 0; i < g_npacks; i++) {

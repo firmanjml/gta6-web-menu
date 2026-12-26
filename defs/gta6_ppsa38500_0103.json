@@ -9,14 +9,11 @@
   "PPSA01547"
  ],
  "credits": [
-  "HSgod (github.com/HSgod/ViceTuner)",
-  "TeeKay87 (github.com/TeeKay87/HEN-Cheats-Collection)",
-  "k4k0gh0st, ZiZc3, Criminal, idarius, TaPiOn- (HEN-Cheats-Collection contributors)",
-  "z777za (github.com/z777za/GTA6-PPSA01547-01.003.001-SHN, cross-check)"
+  "HSgod (github.com/HSgod/ViceTuner)"
  ],
  "base": "400000",
  "layout": {
-  "_about": "Verified public 01.003.001 eboot.bin segment and scratch layout ranges from ViceTuner/src/core/build_profile.c (Profile 1). Image-relative offsets (without the 0x400000 base).",
+  "_about": "Verified public 01.003.001 eboot.bin segment and scratch layout ranges from ViceTuner/src/core/build_profile.c (Profile 1). Image-relative offsets (dynamically rebased at runtime via CMD_PROC_MAPS to handle ASLR).",
   "text_end": "8EC92CC",
   "text_cave_min": "8EC9300",
   "text_cave_max": "8ECC000",
@@ -43,487 +40,127 @@
  },
  "verify": [
   {
-   "offset": "69CF130",
-   "bytes": "8B15F6982307",
-   "note": "Master Code wanted hook (cross-checked in HEN-Cheats-Collection and GTA6-PPSA01547-01.003.001-SHN)"
+   "offset": "9A09480",
+   "bytes": "0000004000002041000000000000803F",
+   "note": ".rodata constants (2.0f, 10.0f, 0.0f, 1.0f) from ViceTuner vt_antidowngrade.c; readable under retail XOM"
   },
   {
-   "offset": "1FAB915",
-   "bytes": "488D5F48C5FA115748",
-   "note": "Master Code health hook site (HEN-Cheats-Collection)"
+   "offset": "9D29D20",
+   "bytes": "0000803F0000803F0000803F0000803F0000803F0000803F0000803F0000803F",
+   "note": "32B-aligned 1.0f x8 vector in .rodata from ViceTuner vt_antidowngrade.c; readable under retail XOM"
   },
   {
-   "offset": "1FACBA0",
-   "bytes": "554889E54156",
-   "note": "Master Code damage hook (cross-checked in HEN-Cheats-Collection and GTA6-PPSA01547-01.003.001-SHN)"
-  },
-  {
-   "offset": "26ED237",
-   "bytes": "488B43204D89FE",
-   "note": "Master Code money hook site (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "69CF717",
-   "bytes": "0F856EFDFFFF",
-   "note": "Freeze Time original branch (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "252E343",
-   "bytes": "4429F0",
-   "note": "Infinite Ammo original sub #1 (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "252E3C6",
-   "bytes": "4429F6",
-   "note": "Infinite Ammo original sub #2 (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "26ED246",
-   "bytes": "49894518418A4D44",
-   "note": "No Money Decrease original store #1 (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "26EE057",
-   "bytes": "C7042400000000",
-   "note": "No Money Decrease original store #2 (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "26EE05E",
-   "bytes": "E89DF4FFFF",
-   "note": "No Money Confiscation original call (HEN-Cheats-Collection)"
-  },
-  {
-   "offset": "14B8AE6",
-   "bytes": "488B151BA01F0C498917",
-   "note": "Weather fix original load/store (HEN-Cheats-Collection)"
+   "offset": "9DA7924",
+   "bytes": "36E532EB0AD7633F0400000001000000",
+   "note": "Timecycle JOAAT table start in .rodata from ViceTuner vt_timecycle.c; readable under retail XOM"
   }
  ],
  "mods": [
   {
-   "id": "gta6_0103_master",
-   "name": "Master Code",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Enable first to use cheats marked with an arrow. Do not disable while playing.",
-   "hint_en": "Enable FIRST before using options marked (Master). Do not disable while playing.",
-   "memory": [
-    {
-     "offset": "8ECB000",
-     "on": "9C50515256574150415141524153B00186056A70810584C00F8599040000488D15FB6F8105488D0D1470810531C083F80A7426803C0201751948833DBFCFD204007416833C810C0F83CC000000FF0481EB07C7048100000000FFC083F80C72CE803DC36F810501751F48833D8FCFD204007415833D0A7081051E0F838A000000FF05FE6F8105EB0CC705F26F810500000000EB00803D916F810501752548833D5BCFD20400741B48833D81CFD304007411833DD06F81050C733FFF05C86F8105EB0CC705BC6F810500000000EB00E94506000090909090B80D000000EB3B48C705CF6F81050000000048C705BC6F810500000000E9B7030000C705856F810500000000B80C000000EB0FC705706F810500000000B80A000000504881EC100200000FAE9C2400020000C5FE7F0424C5FE7F4C2420C5FE7F542440C5FE7F5C2460C5FE7FA42480000000C5FE7FAC24A0000000C5FE7FB424C0000000C5FE7FBC24E0000000C57E7F842400010000C57E7F8C2420010000C57E7F942440010000C57E7F9C2460010000C57E7FA42480010000C57E7FAC24A0010000C57E7FB424C0010000C57E7FBC24E001000083F80D746D83F80C742683F80B0F841001000083F8080F83400100008D3C4031F631D2C5F877E8B9DF38FCE919020000803D496E8105010F850C02000048833D0FCED204000F84FE010000488B3D32CED3044885FF0F84EE010000807F30020F85E4010000C5F877E807C01AFFE9D7010000E9450500009090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909048833D29CDD204000F8418010000C5F877E8FBA438FC488B3D14CDD2044885FF0F84000100008BBF9C000000C5F877E88D4AF1FBE9ED00000083F80A740D803D166D8105010F84DB000000488B3DDFCCD2044885FF0F84CB0000004889BC24080200008BBF9C000000E8A3569CF84885C00F84AF0000008B80FC5E000083F8050F87A000000089842404020000488BBC240802000031F6E865689CF84885C0741B8B8014B2000083F805777A3B8424040200007607898424040200008B8424100200008BB4240402000083F80A741F803D856C810501744E83F808750983FE057344FFC6EB1785F6743CFFCEEB0F803D666C810501752F85F6742B31F6488B3D2DCCD204483BBC24080200007518BA01000000B90100000041B801000000C5F877E84B313CFCC5FE6F0424C5FE6F4C2420C5FE6F542440C5FE6F5C2460C5FE6FA42480000000C5FE6FAC24A0000000C5FE6FB424C0000000C5FE6FBC24E0000000C57E6F842400010000C57E6F8C2420010000C57E6F942440010000C57E6F9C2460010000C57E6FA42480010000C57E6FAC24A0010000C57E6FB424C0010000C57E6FBC24E00100000FAE9424000200004881C4100200005883F80D742383F80C741E83F80A7419488D15826B8105488D0D9B6B8105C7048100000000C6040200C605C96B810500415B415A415941585F5E5A59589D8B1561D5D304E9663CB0FD9090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090488B3DD9CAD2044885FF0F84C5FEFFFF4889BC24080200008BBF9C00000089BC240402000089F82500003E003D000006000F859EFEFFFFE8440119F74885C00F8490FEFFFF488BBC2408020000483B3D8CCAD2040F857BFEFFFF8B8C24040200003B8F9C0000000F8568FEFFFF803D9A6A8105010F8509010000803DEF6A8105017513483B3DEE6A8105750A3B0DEE6A81057502EB3F48893DDB6A8105890DDD6A81058B90900000000B901C0100000FBAE2190F9205B76A81058B50500B90DC0000000FBAE21C0F9205A46A8105C6059B6A810501BA01000000BE19040000C5F877E84901D8F9488BBC2408020000483B3DEAC9D2040F85D9FDFFFF8B8C24040200003B8F9C0000000F85C6FDFFFFBA01000000BE1C020000C5F877E80F01D8F98BBC2404020000E8E34F50F74885C00F849FFDFFFF488B40204885C00F8492FDFFFF48837868000F8487FDFFFF488BBC2408020000483B3D83C9D2040F8572FDFFFF8BBF9C0000003BBC24040200000F855FFDFFFFC5F877E8F246F1FBE952FDFFFF803DE6698105010F8545FDFFFF483B3DE169810575503B0DE169810575480FB615C9698105BE19040000C5F877E87B00D8F9488BBC2408020000483B3D1CC9D20475238B8C24040200003B8F9C00000075140FB61596698105BE1C020000C5F877E84700D8F9C6058069810500E9E0FCFFFF909090803D0F698105010F84B2F9FFFF803D64698105010F84A5F9FFFFE9A7F9FFFF90909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090803DBF688105010F84ABFDFFFF803D14698105010F849EFDFFFFE96EFCFFFF",
-     "off": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-     "offset": "69CF130",
-     "on": "E9CBBE4F0290",
-     "off": "8B15F6982307"
-    },
-    {
-     "offset": "8ECA800",
-     "on": "488D5F48C5FA115748803DF178810500740F48817FE8E0A44A0A7505C5FA115750E9F8100EF9",
-     "off": "0000000000000000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-     "offset": "8ECA840",
-     "on": "803DB9788105007471505152565741504151415241534883EC10C5FA11042448A1E855710C000000004885C074368BB89C000000E8678B2EF74885C07426488B40204885C0741D488B4068488B7C24304839F8750FC5FA100424C5FA5F4750C5FA110424C5FA1004244883C410415B415A415941585F5E5A5958554889E54156E9E1220EF9",
-     "off": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-     "offset": "1FAB915",
-     "on": "E9E6EEF10690909090",
-     "off": "488D5F48C5FA115748"
-    },
-    {
-     "offset": "1FACBA0",
-     "on": "E99BDCF10690",
-     "off": "554889E54156"
-    },
-    {
-     "offset": "8ECA900",
-     "on": "488B4320803DF777810500743B817B349DC3A60575325248BA7B4C84E4FC30082948395308740E48BA57CE8302FC300829483953085A7510B8204E000048894320C605BA778105004D89FEE9EE2882F9",
-     "off": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-     "offset": "26ED237",
-     "on": "E9C4D67D069090",
-     "off": "488B43204D89FE"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_godmode",
-   "name": "God Mode (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Protects you from damage and grants unlimited stamina. May drain Focus. Do not combine with Infinite Health (Player).",
-   "hint_en": "Requires Master Code. Protects from damage with unlimited stamina. Do not combine with Infinite Health.",
-   "memory": [
-    {
-     "offset": "E6E202E",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_inf_health",
-   "name": "Infinite Health (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Damage never lowers the controlled character's health; healing still works; NPCs unaffected. Requires Master Code. Do not combine with God Mode.",
-   "hint_en": "Requires Master Code. Damage never lowers player health; healing still works. Do not combine with God Mode.",
-   "memory": [
-    {
-     "offset": "E6E2100",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_inf_stamina",
-   "name": "Infinite Stamina (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Stamina always full for the player only. Requires Master Code.",
-   "hint_en": "Requires Master Code. Keeps player stamina full.",
-   "memory": [
-    {
-     "offset": "E6E2101",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_heal_repair",
-   "name": "Heal + Armour + Repair (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Restores health and armour and repairs your current vehicle.",
-   "hint_en": "Requires Master Code. One-shot full health, armour, and current vehicle repair.",
-   "memory": [
-    {
-     "offset": "E6E202B",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_never_wanted",
-   "name": "Never Wanted (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Keeps your wanted level at zero.",
-   "hint_en": "Requires Master Code. Keeps wanted level at zero.",
-   "memory": [
-    {
-     "offset": "E6E202A",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_wanted_up",
-   "name": "Increase Wanted (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Adds one wanted star per activation.",
-   "hint_en": "Requires Master Code. One-shot: adds one wanted star.",
-   "memory": [
-    {
-     "offset": "E6E2028",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_wanted_down",
-   "name": "Decrease Wanted (Master)",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Removes one wanted star per activation.",
-   "hint_en": "Requires Master Code. One-shot: removes one wanted star.",
-   "memory": [
-    {
-     "offset": "E6E2029",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_inf_scuba",
-   "name": "Infinite Scuba O2",
-   "type": "checkbox",
-   "category": "Player",
-   "description": "Diving equipment oxygen tank never drains.",
-   "hint_en": "Standalone patch (no Master Code). Oxygen tank never drains while diving.",
-   "memory": [
-    {
-     "offset": "235A0B7",
-     "on": "EB",
-     "off": "75"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_veh_god",
-   "name": "Vehicle God Mode (Master)",
-   "type": "checkbox",
-   "category": "Vehicle",
-   "description": "Automatically repairs your current vehicle while enabled.",
-   "hint_en": "Requires Master Code. Automatically repairs your current vehicle while on.",
-   "memory": [
-    {
-     "offset": "E6E202C",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_inf_ammo",
-   "name": "Infinite Ammo",
-   "type": "checkbox",
-   "category": "Weapons",
-   "description": "Prevents ammo consumption when firing weapons.",
-   "hint_en": "Standalone patch (no Master Code, no code cave). Prevents ammo consumption when firing.",
-   "memory": [
-    {
-     "offset": "252E343",
-     "on": "909090",
-     "off": "4429F0"
-    },
-    {
-     "offset": "252E3C6",
-     "on": "909090",
-     "off": "4429F6"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_freeze_time",
-   "name": "Freeze Time",
+   "id": "gta6_0103_motion_blur",
+   "name": "Disable motion blur",
    "type": "checkbox",
    "category": "World",
-   "description": "Stops the in-game clock from advancing.",
-   "hint_en": "Standalone patch (no Master Code, no code cave). Stops the in-game clock.",
+   "description": "Clears g_motion_blur (0xC546A5C, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
+   "hint_en": "Turns motion blur off (On = blur disabled, Off = default blur on). Safe data-only toggle.",
    "memory": [
     {
-     "offset": "69CF717",
-     "on": "E96FFDFFFF90",
-     "off": "0F856EFDFFFF"
+     "offset": "C546A5C",
+     "on": "00000000",
+     "off": "01000000"
     }
    ]
   },
   {
-   "id": "gta6_0103_weather_fix",
-   "name": "Weather fix",
-   "type": "checkbox",
+   "id": "gta6_0103_lod_scale",
+   "name": "LOD scale",
+   "type": "list",
    "category": "World",
-   "description": "Restores changing weather and seasonal weather patterns.",
-   "hint_en": "Standalone patch (no Master Code). Restores changing weather and seasonal patterns.",
-   "memory": [
+   "description": "Sets g_lod_scale float32 (0xD6B2348, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
+   "hint_en": "Adjusts world detail distance scale. Safe data-only option.",
+   "options": [
     {
-     "offset": "8EC9400",
-     "on": "488B1501977E048B0D1BF6D30483F90B772AFFC183F90C720231C969C9AB000000C1E909440FB705D4967E044439C1730B48C1EA2048C1E2204809CA498917E9ACF65EF8",
-     "off": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     "name": "Lower (0.75x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000403F",
+       "off": "0000803F"
+      }
+     ]
     },
     {
-     "offset": "14B8AE6",
-     "on": "E91509A1070F1F440000",
-     "off": "488B151BA01F0C498917"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_00",
-   "name": "Set Time 00:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 00:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 00:00.",
-   "memory": [
-    {
-     "offset": "E6E2020",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_03",
-   "name": "Set Time 03:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 03:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 03:00.",
-   "memory": [
-    {
-     "offset": "E6E2021",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_06",
-   "name": "Set Time 06:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 06:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 06:00.",
-   "memory": [
-    {
-     "offset": "E6E2022",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_09",
-   "name": "Set Time 09:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 09:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 09:00.",
-   "memory": [
-    {
-     "offset": "E6E2023",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_12",
-   "name": "Set Time 12:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 12:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 12:00.",
-   "memory": [
-    {
-     "offset": "E6E2024",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_15",
-   "name": "Set Time 15:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 15:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 15:00.",
-   "memory": [
-    {
-     "offset": "E6E2025",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_18",
-   "name": "Set Time 18:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 18:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 18:00.",
-   "memory": [
-    {
-     "offset": "E6E2026",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_time_21",
-   "name": "Set Time 21:00 (Master)",
-   "type": "checkbox",
-   "category": "World",
-   "description": "Sets the in-game clock to 21:00 once.",
-   "hint_en": "Requires Master Code. One-shot: sets clock to 21:00.",
-   "memory": [
-    {
-     "offset": "E6E2027",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_max_money",
-   "name": "Max Money - Cash (Master)",
-   "type": "checkbox",
-   "category": "Money",
-   "description": "One-shot: on the next money change sets the active character's cash (Jason or Lucia) to $20,000 (pocket cash cap), then turns itself off. Deposit at an ATM and re-enable to repeat. Requires Master Code.",
-   "hint_en": "Requires Master Code. One-shot: sets cash to $20,000 on the next money change.",
-   "memory": [
-    {
-     "offset": "E6E2102",
-     "on": "01",
-     "off": "00"
-    }
-   ]
-  },
-  {
-   "id": "gta6_0103_no_money_dec",
-   "name": "No Money Decrease",
-   "type": "checkbox",
-   "category": "Money",
-   "description": "Prevents your money from decreasing.",
-   "hint_en": "Standalone patch (no Master Code). Prevents cash from decreasing.",
-   "memory": [
-    {
-     "offset": "8ECBE40",
-     "on": "488D6424809C493B45187E04498945189D488DA42480000000418A4D44E9EC1382F9",
-     "off": "00000000000000000000000000000000000000000000000000000000000000000000"
+     "name": "Default (1.0x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000803F",
+       "off": "0000803F"
+      }
+     ]
     },
     {
-     "offset": "26ED246",
-     "on": "E9F5EB7D06909090",
-     "off": "49894518418A4D44"
+     "name": "Higher (1.5x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "0000C03F",
+       "off": "0000803F"
+      }
+     ]
     },
     {
-     "offset": "8ECBEC0",
-     "on": "C70424000000009C4181F89DC3A605751650488B450048817808701316025875069DE97C2182F99DE9712182F9",
-     "off": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-     "offset": "26EE057",
-     "on": "E964DE7D069090",
-     "off": "C7042400000000"
+     "name": "Ultra (2.0x)",
+     "memory": [
+      {
+       "offset": "D6B2348",
+       "on": "00000040",
+       "off": "0000803F"
+      }
+     ]
     }
    ]
   },
   {
-   "id": "gta6_0103_no_money_conf",
-   "name": "No Money Confiscation",
-   "type": "checkbox",
-   "category": "Money",
-   "description": "Prevents your money from being confiscated.",
-   "hint_en": "Standalone patch (no Master Code). Prevents cash from being confiscated.",
-   "memory": [
+   "id": "gta6_0103_frame_time",
+   "name": "Frame time target (Experimental)",
+   "type": "list",
+   "category": "World",
+   "description": "Sets g_target_frame_sec float32 (0xAB01FE0, verified from ViceTuner build_profile.c). Pure RW data write, read-back verified, XOM-safe.",
+   "hint_en": "Sets the game's frame-time target (1/30s default, 1/40s, or 1/60s). Requires 120 Hz output for 40/60 FPS.",
+   "options": [
     {
-     "offset": "8ECBE80",
-     "on": "9C4181F8768B9873751250488B450048817808701316025875029DC39DE95E1682F9",
-     "off": "00000000000000000000000000000000000000000000000000000000000000000000"
+     "name": "30 FPS (default)",
+     "memory": [
+      {
+       "offset": "AB01FE0",
+       "on": "8988083D",
+       "off": "8988083D"
+      }
+     ]
     },
     {
-     "offset": "26EE05E",
-     "on": "E81DDE7D06",
-     "off": "E89DF4FFFF"
+     "name": "40 FPS",
+     "memory": [
+      {
+       "offset": "AB01FE0",
+       "on": "CDCCCC3C",
+       "off": "8988083D"
+      }
+     ]
+    },
+    {
+     "name": "60 FPS",
+     "memory": [
+      {
+       "offset": "AB01FE0",
+       "on": "8988883C",
+       "off": "8988083D"
+      }
+     ]
     }
    ]
   }
  ],
- "_notes": "Beta 01.003.001 profile: memory-patch mods ported from TeeKay87/HEN-Cheats-Collection (PPSA01547 01.003.001) with strict verify[] original-byte fingerprints cross-checked against GTA6-PPSA01547-01.003.001-SHN. All code caves lie strictly inside 0x8EC9300..0x8ECC000 with zero overlaps. Master Code flag bytes use runtime 0xEAE2020..0xEAE2102 (image offset 0xE6E2020..0xE6E2102) in the RW .bss segment tail page. Native-hook features (spawners, weapons, ped switch, wanted stubs, invitem) remain gated off."
+ "_notes": "Beta 01.003.001 profile (XOM-safe): verify[] uses immutable .rodata fingerprints readable on retail PS5 FW 14.42 (where .text is execute-only and eboot.bin uses ASLR). Only read-back-verified RW data/BSS toggles are enabled. Code-cave .text cheats (e.g. HEN-Cheats-Collection) and native-hook features remain gated off because retail XOM prevents reading back .text bytes."
 }

@@ -12,6 +12,8 @@ int  rpc_branding(char *out, int outlen);
 int  rpc_fw_version(int *fw);
 /* pid of the first process with that name, or 0 */
 uint32_t rpc_find_pid(const char *name);
+/* executable base address of pid via CMD_PROC_MAPS (handles ASLR); 0 on success, -1 if unavailable */
+int  rpc_find_base(uint32_t pid, uint64_t *base_out);
 
 /* Memory access; 0 on success. Writes go out in chunks of at most 0x100 bytes. */
 int  rpc_read(uint32_t pid, uint64_t addr, void *out, uint32_t len);

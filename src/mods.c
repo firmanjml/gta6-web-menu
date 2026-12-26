@@ -459,6 +459,63 @@ void mods_free(void) {
     mods_session_reset();
 }
 
+static void rebase_u64(uint64_t *v, uint64_t old_base, uint64_t new_base) {
+    if (*v) *v = (*v - old_base) + new_base;
+}
+
+void mods_set_base(uint64_t new_base) {
+    if (!new_base) return;
+    for (int i = 0; i < g_npacks; i++) {
+        Pack *p = &g_packs[i];
+        uint64_t old_base = p->base;
+        if (new_base == old_base) continue;
+        p->base = new_base;
+        rebase_u64(&p->nh_got, old_base, new_base);
+        rebase_u64(&p->nh_cave, old_base, new_base);
+        rebase_u64(&p->nh_mb, old_base, new_base);
+        rebase_u64(&p->nh_shook, old_base, new_base);
+        rebase_u64(&p->nh_scave, old_base, new_base);
+        rebase_u64(&p->thunk, old_base, new_base);
+        rebase_u64(&p->cash_cave, old_base, new_base);
+        for (int k = 0; k < p->ncave; k++) rebase_u64(&p->cave[k].addr, old_base, new_base);
+        for (int m_i = 0; m_i < g_nmods; m_i++) {
+            Mod *m = &g_mods[m_i];
+            if (m->pack != p) continue;
+            if (m->type == MT_INVITEM) {
+                rebase_u64(&m->inv.hook, old_base, new_base);
+                rebase_u64(&m->inv.table, old_base, new_base);
+            } else if (m->type == MT_NCALL) {
+                for (int k = 0; k < m->nopt; k++)
+                    for (int q = 0; q < m->opt[k].nstep; q++)
+                        if (!m->opt[k].step[q].special) rebase_u64(&m->opt[k].step[q].fn, old_base, new_base);
+            } else if (m->type == MT_VSPAWN) {
+                rebase_u64(&m->veh.spawn, old_base, new_base);
+                rebase_u64(&m->veh.request, old_base, new_base);
+                rebase_u64(&m->veh.ready_a, old_base, new_base);
+                rebase_u64(&m->veh.ready_b, old_base, new_base);
+                rebase_u64(&m->veh.release, old_base, new_base);
+                rebase_u64(&m->veh.ctx, old_base, new_base);
+                rebase_u64(&m->veh.archetypes, old_base, new_base);
+                rebase_u64(&m->veh.last_vehicle, old_base, new_base);
+                rebase_u64(&m->veh.player, old_base, new_base);
+                rebase_u64(&m->veh.cheat_table, old_base, new_base);
+                for (int k = 0; k < m->veh.ncheck; k++) rebase_u64(&m->veh.check[k].fn, old_base, new_base);
+                if (m->place.batch) {
+                    rebase_u64(&m->place.batch, old_base, new_base);
+                    rebase_u64(&m->place.table, old_base, new_base);
+                    rebase_u64(&m->place.pool, old_base, new_base);
+                    rebase_u64(&m->place.lock, old_base, new_base);
+                    rebase_u64(&m->place.lock_fn, old_base, new_base);
+                    rebase_u64(&m->place.unlock_fn, old_base, new_base);
+                    rebase_u64(&m->place.physics, old_base, new_base);
+                    rebase_u64(&m->place.physics_sync, old_base, new_base);
+                }
+            }
+        }
+    }
+    mods_session_reset();
+}
+
 void pack_verify_all(uint32_t pid) {
     for (int i = 0; i < g_npacks; i++) {
         Pack *p = &g_packs[i];

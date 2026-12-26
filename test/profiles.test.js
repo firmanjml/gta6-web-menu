@@ -1,4 +1,4 @@
-// Static checks for multi-profile build definitions and the 01.003.001 beta profile (no console needed).
+// Static checks for multi-profile build definitions and the XOM-safe 01.003.001 beta profile (no console needed).
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -45,8 +45,8 @@ test('01.002.001 profile and extension files remain intact and scoped to 01.002.
 
 test('01.003.001 beta profile enables memory patches only and keeps native-hook features gated off', () => {
   assert.equal(p0103.status, 'beta');
-  assert.ok(p0103.verify.length >= 8, 'beta profile must carry strict original-byte fingerprints');
-  assert.ok(p0103.mods.length >= 20, 'beta profile must expose the mapped memory-patch mods');
+  assert.ok(p0103.verify.length >= 3, 'beta profile must carry immutable .rodata fingerprints');
+  assert.ok(p0103.mods.length >= 1, 'beta profile must expose XOM-safe RW mods');
   assert.equal(p0103.nativehook, undefined, 'beta profile must not define unverified nativehook addresses');
   assert.equal(p0103.cash_refresh, undefined, 'beta profile must not define unverified cash refresh addresses');
   assert.ok(Array.isArray(p0103.title_ids) && p0103.title_ids.includes('PPSA38500'));
@@ -105,58 +105,55 @@ test('01.003.001 layout bounds are valid, non-overlapping, and match ViceTuner p
   assert.ok(scratchMax - scratchMin >= 0x100000n);
 });
 
-test('01.003.001 mods are checkbox-only, non-overlapping, cave-safe, and match verify[] bytes', () => {
-  const caveMin = hex(p0103.layout.text_cave_min);
-  const caveMax = hex(p0103.layout.text_cave_max);
-  const modIds = new Set();
-  const origByOff = new Map();
-  const ranges = [];
+test('01.003.001 verify[] and mods stay outside execute-only .text (XOM-safe)', () => {
+  const textEnd = hex(p0103.layout.text_end);
+  const relroStart = hex(p0103.layout.relro_start);
+  const bssStart = hex(p0103.layout.bss_start);
+  const bssEnd = hex(p0103.layout.bss_end);
 
+  for (const v of p0103.verify) {
+    assert.match(v.offset, /^[0-9A-F]+$/);
+    assert.match(v.bytes, /^([0-9A-F]{2})+$/);
+    const addr = hex(v.offset);
+    const len = BigInt(v.bytes.length / 2);
+    assert.ok(
+      addr >= textEnd && addr + len <= relroStart,
+      `verify site 0x${v.offset} must lie in readable .rodata (outside XOM .text)`,
+    );
+  }
+
+  const modIds = new Set();
+  const ranges = [];
   for (const m of p0103.mods) {
     assert.ok(!modIds.has(m.id), `duplicate 01.003.001 mod id: ${m.id}`);
     modIds.add(m.id);
-    assert.equal(m.type, 'checkbox', `${m.id} must be a checkbox memory patch`);
-    assert.ok(Array.isArray(m.memory) && m.memory.length > 0, `${m.id} must have memory entries`);
+    assert.ok(m.type === 'checkbox' || m.type === 'list', `${m.id} must be a checkbox or list data patch`);
     assert.ok(!p0102.mods.some((old) => old.id === m.id), `${m.id} must not collide with a 01.002.001 mod id`);
 
-    for (const e of m.memory) {
-      assert.match(e.offset, /^[0-9A-F]+$/);
-      assert.match(e.on, /^([0-9A-F]{2})+$/);
-      assert.match(e.off, /^([0-9A-F]{2})+$/);
-      assert.equal(e.on.length, e.off.length, `${m.id} @ ${e.offset} on/off length mismatch`);
-      const len = BigInt(e.on.length / 2);
-      assert.ok(len <= 2048n, `${m.id} @ ${e.offset} exceeds mods.c 2048-byte buffer`);
-      const addr = hex(e.offset);
-
-      // Every code cave must stay strictly inside ViceTuner's 01.003.001 .text tail cave and zero out on off.
-      if (addr >= 0x8ec9000n && addr < 0x8ed0000n) {
+    const memSets = m.type === 'checkbox' ? [m.memory] : m.options.map((o) => o.memory);
+    for (const set of memSets) {
+      assert.ok(Array.isArray(set) && set.length > 0);
+      for (const e of set) {
+        assert.match(e.offset, /^[0-9A-F]+$/);
+        assert.match(e.on, /^([0-9A-F]{2})+$/);
+        assert.match(e.off, /^([0-9A-F]{2})+$/);
+        assert.equal(e.on.length, e.off.length);
+        const addr = hex(e.offset);
+        const len = BigInt(e.on.length / 2);
         assert.ok(
-          addr >= caveMin && addr + len <= caveMax,
-          `${m.id} cave @ 0x${e.offset} escapes 0x8EC9300..0x8ECC000`,
+          addr >= bssStart && addr + len <= bssEnd,
+          `${m.id} @ 0x${e.offset} must lie in writable RW .data/.bss (outside XOM .text)`,
         );
-        assert.match(e.off, /^0+$/, `${m.id} cave @ 0x${e.offset} must restore to zeros`);
+        if (m.type === 'checkbox') ranges.push([`${m.id}@${e.offset}`, addr, addr + len]);
       }
-      // Flag bytes live in the documented Master Code RW .bss tail range.
-      if (addr >= 0xe6e0000n) {
-        assert.ok(addr >= 0xe6e2020n && addr + len <= 0xe6e2103n, `${m.id} flag @ 0x${e.offset} out of range`);
-      }
-
-      origByOff.set(e.offset, e.off);
-      ranges.push([`${m.id}@${e.offset}`, addr, addr + len]);
     }
   }
-
   for (let i = 0; i < ranges.length; i++) {
     const [n1, a1, b1] = ranges[i];
     for (let j = i + 1; j < ranges.length; j++) {
       const [n2, a2, b2] = ranges[j];
       assert.ok(b1 <= a2 || b2 <= a1, `overlap between ${n1} and ${n2}`);
     }
-  }
-
-  for (const v of p0103.verify) {
-    assert.ok(origByOff.has(v.offset), `verify site ${v.offset} must correspond to a 01.003.001 patch`);
-    assert.equal(v.bytes, origByOff.get(v.offset), `verify bytes mismatch for ${v.offset}`);
   }
 });
 
@@ -193,8 +190,9 @@ test('01.002.001 cave, mailbox, and GOT addresses fall outside 01.003.001 bounds
   );
 });
 
-test('multi-profile JSON keys match C loader and embedded asset declarations', () => {
+test('multi-profile JSON keys, ASLR base lookup, and embedded asset declarations stay aligned', () => {
   const modsC = readText('src/mods.c');
+  const rpcC = readText('src/ps5rpc.c');
   const assetsS = readText('src/assets.S');
   const appC = readText('src/app.c');
 
@@ -205,6 +203,9 @@ test('multi-profile JSON keys match C loader and embedded asset declarations', (
   for (const key of Object.keys(p0103.features)) {
     assert.ok(modsC.includes(`"${key}"`), `src/mods.c must parse feature key "${key}"`);
   }
+  assert.ok(rpcC.includes('CMD_PROC_MAPS'), 'src/ps5rpc.c must support dynamic ASLR base lookup');
+  assert.ok(modsC.includes('mods_set_base'), 'src/mods.c must rebase loaded packs for ASLR');
+  assert.ok(appC.includes('rpc_find_base'), 'src/app.c must query executable base on connect');
   assert.ok(assetsS.includes('"defs/gta6_ppsa38500_0103.json"'), 'src/assets.S must embed 01.003.001 profile');
   assert.ok(appC.includes('asset_defs_0103'), 'src/app.c must load 01.003.001 profile');
 });

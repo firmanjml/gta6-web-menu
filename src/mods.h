@@ -169,6 +169,8 @@ int  mods_load_text(const char *text, const char *name);   /* returns the number
 void mods_free(void);
 /* forget what was verified in the game (hooks, stubs, signatures): call on connect and disconnect */
 void mods_session_reset(void);
+/* rebase all loaded packs to the process's runtime executable base (handles ASLR) */
+void mods_set_base(uint64_t base);
 
 int  pack_feature_on(const Pack *p, uint32_t flag);
 int  pack_layout_check_code(const Pack *p, uint64_t addr, uint32_t len);
